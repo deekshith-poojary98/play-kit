@@ -1,0 +1,112 @@
+# API design
+
+## Principles
+
+1. **Simple by default, powerful when needed.** A window with a shape is five
+   lines. Nothing has to be configured to get a good result.
+2. **One object model.** Every visual is a `pk.Visual`. The same `pk.Circle` is
+   drawn once, kept on screen, animated, and hit-tested.
+3. **One coordinate rule.** Pixels, origin top-left, y down, `x, y` is the
+   center of every object, rotation in degrees clockwise.
+4. **Errors at the line that caused them, in plain words.** Values are validated
+   when set, not when drawn. Misspellings get suggestions:
+   `Unknown key 'rigth'. Did you mean 'right'?`
+5. **No backend vocabulary.** No surfaces, contexts, blits, or key codes. Only
+   names Play-Kit defines.
+6. **Pythonic.** Keyword arguments with defaults, properties instead of
+   getters/setters, decorators for callbacks, and nothing you must remember to
+   close: the app cleans up after itself however it stops.
+
+## The v0.1 public API
+
+```python
+import play_kit as pk
+
+app = pk.create_app(width=800, height=600, title="Play-Kit",
+                    background="#111318", fps=60, backend="auto")
+
+# Lifecycle hooks (decorators). The parameter is optional in every case.
+@app.on_start            # def start(): ...
+@app.on_update           # def update(frame): ...   frame.dt, frame.time, frame.number
+@app.on_draw             # def draw(canvas): ...
+@app.on_stop             # def stop(): ...
+
+app.start()              # runs until the window closes or app.stop()
+app.stop()
+
+# Persistent objects
+ball = app.add(pk.Circle(x=100, y=300, radius=25, fill="orange"))
+box = app.add(pk.Rectangle(400, 300, width=80, height=40, rotation=15))
+app.remove(ball)
+app.scene = pk.Scene(...)          # switch what is on screen
+
+# Object model (shared by everything)
+ball.x, ball.y, ball.position, ball.move(dx, dy)
+ball.left, ball.right, ball.top, ball.bottom     # settable edges
+ball.width, ball.height, ball.radius
+ball.rotation, ball.opacity, ball.visible, ball.layer
+ball.fill, ball.outline, ball.outline_width      # fill=None: outline only
+ball.contains(x, y)
+
+# Immediate drawing, inside @app.on_draw only
+canvas.background("#101820")
+canvas.circle(x, y, radius, fill=..., outline=..., outline_width=..., opacity=...)
+canvas.rectangle(x, y, width, height, fill=..., rotation=..., ...)
+canvas.draw(obj, ...)                            # draw existing objects once
+
+# Input
+app.keyboard.is_down("left", "a")    # any of the keys
+app.keyboard.was_pressed("space")    # only in the frame it went down
+app.keyboard.was_released("space")
+app.mouse.x, app.mouse.y, app.mouse.position
+app.mouse.is_down("left"), app.mouse.was_pressed("right")
+
+# Colors: "orange", "light blue", "#f80", "#ff880080", (255, 136, 0), (255, 136, 0, 128)
+pk.Color.parse("orange").with_alpha(128).hex     # '#ffa50080'
+
+# Diagnostics
+app.backend          # pk.BackendInfo: kind, name, device, hardware_accelerated, reason
+```
+
+Exceptions: `pk.PlayKitError` is the base of `ColorError` (also a `ValueError`),
+`InputError` (also `ValueError`), `BackendError` and `LifecycleError` (also
+`RuntimeError`). Invalid sizes raise `ValueError`, wrong types `TypeError`.
+`pk.BackendFallbackWarning` reports a GPU-to-CPU fallback.
+
+### Testing support (provisional)
+
+```python
+from play_kit.testing import run_headless, key_down, key_up, mouse_down
+
+result = run_headless(app, frames=60, dt=1/60, backend="cpu",
+                      events={0: [key_down("right")], 30: [key_up("right")]})
+result.pixel(400, 300)   # pk.Color of the last frame
+```
+
+`play_kit.testing` may change before 1.0.
+
+## Refinements to the original sketches, and why
+
+| Sketch | v0.1 | Reason |
+|---|---|---|
+| `@app.scene def main(canvas)` | `@app.on_draw def draw(canvas)` | "Scene" names the collection of persistent objects (`pk.Scene`, `app.scene`). Using the same word for a per-frame drawing callback would give it two meanings. All hooks share the `on_*` pattern. |
+| `pk.object.circle(...)` appearing on screen by itself | `ball = app.add(pk.Circle(...))` | Creating an object shouldn't have hidden global side effects; objects can exist without being shown (templates, off-screen state, immediate drawing). `app.add` returns the object, so it stays one line. Avoids a module named `object`. |
+| `app.input.is_down("left")` | `app.keyboard.is_down("left")`, `app.mouse.is_down("left")` | `"left"` is both an arrow key and a mouse button. Separate devices make every name unambiguous and leave room for `app.gamepads`. |
+| `canvas.rectangle(x=100, y=100, ...)` at its corner | `x, y` is the center, like every other object | One rule for all shapes; rotation and alignment are consistent. `left`/`top` cover edge alignment. |
+| `ball.x += 3` | `ball.x += 180 * frame.dt` taught everywhere | Per-frame steps change speed with the frame rate; `dt` is the habit we teach from the first animation. (`+= 3` still works.) |
+| `app.load_sprite("player.png")` | Not in 0.1 | Images/sprites are the next milestone. They will be `pk.Visual` objects (`pk.Image`), so `position`, `move`, `rotation`, `contains`, `app.add` all apply unchanged. |
+
+## Conventions for future API
+
+- New drawable things are `pk.Visual` subclasses with keyword-only style options,
+  and a matching `canvas.<name>(...)` method that builds and draws one.
+- Hooks are `app.on_<event>` decorators whose single parameter is optional.
+- Names are full words (`rectangle`, not `rect`; `outline_width`, not `lw`).
+- Colors are accepted anywhere as `ColorLike` and exposed as `pk.Color`.
+- Anything returned to the user is a Play-Kit type or a builtin.
+
+## Stability
+
+Versions 0.x may change APIs, but every change will be listed in the changelog
+with a migration note. Names starting with `_`, modules not re-exported from
+`play_kit` (except `play_kit.testing`), and the draw-list layout are internal.

@@ -1,0 +1,118 @@
+# Rendering design
+
+## What "hybrid" means in Play-Kit, honestly
+
+Play-Kit has two complete renderers that consume the same draw list:
+
+- **GPU renderer** (`rendering/gpu.py`): OpenGL 3.3 core. Pixels are produced by
+  the graphics hardware. Selected when the driver reports a hardware rasterizer.
+- **CPU renderer** (`rendering/cpu.py`): SDL software surfaces in system memory.
+  Pixels are produced by the CPU. Used when no hardware GPU path works, when
+  requested (`backend="cpu"` or `PLAY_KIT_BACKEND=cpu`), and by default in
+  headless tests, where it needs no display or driver.
+
+The work is already split between processors on the GPU path: Python on the CPU
+runs the simulation, traverses the scene and packs the draw list; the GPU
+rasterizes and blends. Benchmarks report both halves separately.
+
+What v0.1 does **not** do: mix renderers within one frame, or move work between
+CPU and GPU dynamically. The next genuinely hybrid step is planned with text and
+images, where glyphs and image data are decoded/rasterized on the CPU, cached as
+GPU textures, and drawn by the GPU, with the CPU renderer blitting the same
+cached CPU-side bitmaps. Further per-workload routing will be added only where a
+benchmark shows a win.
+
+## The draw list (the contract)
+
+Every frame is a `DrawList`: a clear color and N shape records of 16 float32:
+
+| floats | meaning |
+|---|---|
+| 0-1 | center x, y (pixels; origin top-left, y down) |
+| 2-3 | half width, half height |
+| 4 | kind: 0 circle, 1 rectangle |
+| 5 | rotation, radians, clockwise on screen |
+| 6 | outline width, pixels, inside the edge (0 = none) |
+| 7 | reserved |
+| 8-11 | fill RGBA, 0..1, straight alpha (object opacity already applied) |
+| 12-15 | outline RGBA, 0..1, straight alpha |
+
+Records are in painter's order. Fully transparent shapes are dropped when the
+record is written, once, for every renderer. Records are packed with
+`struct.pack_into` into a reusable `bytearray`, so steady-state frames allocate
+nothing for the list itself.
+
+**Extending it.** Textured content will add *runs*: consecutive records that
+share a pipeline and texture. The record layout above remains the shape
+pipeline's layout. Objects never see any of this.
+
+## GPU renderer
+
+- One unit quad, instanced once per record. The per-instance attributes are the
+  record's four vec4s, read directly from the uploaded bytes.
+- The vertex shader expands the quad by the half size plus a one-pixel margin,
+  rotates it, and maps pixels to clip space.
+- The fragment shader evaluates a signed distance (circle or box) per pixel.
+  Coverage `clamp(0.5 - d, 0, 1)` gives antialiasing; a second distance offset by
+  the outline width splits fill from outline. Output is premultiplied alpha,
+  blended with `ONE, ONE_MINUS_SRC_ALPHA`.
+- A whole frame of shapes is one buffer upload and **one draw call**,
+  regardless of the mix of circles, rectangles, rotations and transparency.
+- The instance buffer grows by doubling and is reused across frames.
+- `GL_RENDERER` is recorded as the device. Strings naming software rasterizers
+  (llvmpipe, softpipe, swrast, SwiftShader, lavapipe, "Software", GDI Generic,
+  Microsoft Basic Render) mark the renderer as not hardware accelerated.
+
+## CPU renderer
+
+- Opaque shapes are drawn directly onto the target with SDL (`aacircle` for
+  circles, `rect` for axis-aligned rectangles, `polygon` for rotated ones).
+  Outlines are drawn as the full shape in the outline color, then the inset
+  shape in the fill color.
+- Shapes with any transparency are drawn into a scratch surface, clipped to
+  their bounds, using **premultiplied** colors. Drawing there replaces pixels,
+  so an outline never shows through its own translucent fill, and antialiased
+  edges blend towards transparent correctly. The region is then composited with
+  one `BLEND_PREMULTIPLIED` blit, the same equation the GPU uses.
+- The scratch surface is allocated once per renderer.
+
+### Known differences from the GPU renderer
+
+| Difference | Size | Why |
+|---|---|---|
+| Circle centers and radii snap to whole pixels | ≤ 0.5 px | SDL circle routines take integer centers/radii. |
+| Rotated rectangle edges are aliased | 1 px stair-steps | SDL has no antialiased polygon fill. |
+| Antialiasing ramps differ | edge pixels only | Different coverage estimators. |
+| Alpha rounding | ≤ 2 levels per channel | 8-bit premultiplication vs float blending. |
+
+These are pinned by `tests/test_rendering_parity.py`: every pixel either matches
+the other renderer within 3 levels or is a color the other renderer produced
+within one pixel, except at most 0.1% of the image. A companion test proves the
+check fails for a 3-pixel shift or a subtly wrong color, and a real past bug
+(dark antialiasing fringes from straight-alpha scratch drawing) exceeded it.
+
+## Renderer selection
+
+| `backend=` | Behaviour |
+|---|---|
+| `"auto"` (default) | GPU if an OpenGL 3.3 core context can be created **and** the driver is hardware; otherwise CPU, with `pk.BackendFallbackWarning`. `PLAY_KIT_BACKEND` may override. |
+| `"gpu"` | GPU or `pk.BackendError`. A software GL driver is allowed but reported as not hardware accelerated. |
+| `"cpu"` | CPU renderer; never touches OpenGL. |
+
+`app.backend` is a `pk.BackendInfo` with `kind`, `name`, `device`,
+`hardware_accelerated`, `requested`, and `reason`, e.g.
+
+```
+gpu renderer (opengl) on Apple M4 (OpenGL 4.1), hardware accelerated:
+a hardware-accelerated OpenGL 3.3 driver is available
+```
+
+## Adding a renderer
+
+1. Implement `RenderBackend` (`render(draw_list)`, `read_pixels()`, `close()`,
+   plus `kind`, `name`, `device`, `hardware_accelerated`).
+2. Teach `selection.py` when to choose it.
+3. Add it to the `backend` fixture in `tests/conftest.py`: every test in
+   `tests/test_rendering.py` then runs against it, and add it to the parity test.
+
+No user code, object, scene or canvas code changes.
