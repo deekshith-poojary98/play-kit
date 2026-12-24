@@ -20,7 +20,8 @@ jobs:
 
   test:
     # Tests never open a window. GPU tests run where an OpenGL 3.3 context can be
-    # created (often Mesa llvmpipe on Linux runners) and skip themselves elsewhere.
+    # created and skip themselves elsewhere. Which runners provide one has not
+    # been verified yet (docs/BACKEND_COMPATIBILITY.md, risk R-1).
     strategy:
       fail-fast: false
       matrix:

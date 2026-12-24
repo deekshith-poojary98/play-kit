@@ -3,6 +3,13 @@
 Nothing here is a promise about your machine: every number is from
 `benchmarks/bench_shapes.py`, run on one machine, and you can reproduce it.
 
+> **Phase 2.5 correction.** The GPU "render ms" column below includes a fixed
+> `glFinish` cost of about 0.31 ms, so for small scenes it measures
+> synchronization rather than drawing; "small scenes are equal" is an artifact
+> of that. The large-scene comparison and the 60 fps capacity figures were
+> re-measured per phase, and in a real window, and still hold. See
+> [PERFORMANCE_BASELINE.md](PERFORMANCE_BASELINE.md).
+
 ## Method
 
 ```

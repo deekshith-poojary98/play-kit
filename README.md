@@ -84,6 +84,11 @@ window options (resizable, fullscreen, HiDPI, vsync). See the
 - [Rendering design](docs/RENDERING_DESIGN.md): the GPU and CPU renderers
 - [Performance](docs/PERFORMANCE.md): measured benchmarks and guidelines
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- Phase 2.5 audit: [report](docs/AUDIT_REPORT.md),
+  [performance baseline](docs/PERFORMANCE_BASELINE.md),
+  [backend compatibility](docs/BACKEND_COMPATIBILITY.md),
+  [resource management design](docs/RESOURCE_MANAGEMENT.md),
+  [Phase 3 recommendations](docs/PHASE_3_RECOMMENDATIONS.md)
 
 ## Development
 
