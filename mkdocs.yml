@@ -1,0 +1,41 @@
+site_name: Play-Kit
+site_description: A friendly Python framework for 2D graphics, animation, and games.
+site_url: https://deekshith-poojary98.github.io/play-kit/
+repo_url: https://github.com/deekshith-poojary98/play-kit
+repo_name: deekshith-poojary98/play-kit
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+    - search.highlight
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Design:
+      - API design: API_DESIGN.md
+      - Architecture: ARCHITECTURE.md
+      - Rendering design: RENDERING_DESIGN.md
+      - Resource management: RESOURCE_MANAGEMENT.md
+  - Performance:
+      - Guidelines: PERFORMANCE.md
+      - Baseline: PERFORMANCE_BASELINE.md
+  - Project:
+      - Roadmap: DEVELOPMENT_ROADMAP.md
+      - Platform support: PLATFORMS.md
+      - Backend compatibility: BACKEND_COMPATIBILITY.md
+  - Reports:
+      - Phase 2.5 audit: AUDIT_REPORT.md
+      - Phase 2.6 report: PHASE_2_6_REPORT.md
+      - Phase 3 recommendations: PHASE_3_RECOMMENDATIONS.md

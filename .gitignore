@@ -23,3 +23,6 @@ benchmark-frame-phases.txt
 .DS_Store
 
 project-prompt.md
+
+# MkDocs build output
+site/
