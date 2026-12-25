@@ -15,6 +15,12 @@ per pixel for tiny and rotated shapes, whose results are cached. Circles larger
 than `POLYGON_RADIUS` are drawn as their visible part, clipped to the target,
 because SDL's circle routines cost time proportional to the radius.
 
+Images are kept as one premultiplied surface per image (a copy of its pixels),
+cropped, flipped, scaled, rotated and tinted with SDL's transforms, and
+composited premultiplied. Polygons are drawn from coverage masks rasterized at 4x
+(2x for masks above 256x256 pixels) and averaged down, which matches the GPU
+renderer's antialiased edges; masks are cached by geometry.
+
 Known differences from the GPU renderer: edges of rotated rectangles and of
 circles above `POLYGON_RADIUS` are aliased, and other edges are snapped to whole
 pixels or antialiased slightly differently (by up to a pixel).
@@ -24,11 +30,21 @@ from __future__ import annotations
 
 import math
 import struct
+import weakref
 
 from .._pygame import pygame
 from ..errors import BackendError, LifecycleError
 from .backend import BackendKind
-from .drawlist import KIND_CIRCLE, SHAPE_STRIDE, DrawList
+from .drawlist import (
+    BATCH_VERTICES,
+    KIND_CIRCLE,
+    KIND_IMAGE,
+    KIND_POLYGON,
+    SHAPE_STRIDE,
+    DrawList,
+    _fit_image,
+)
+from .resources import ImageData, drain, register_renderer, unregister_renderer
 
 _RECORD = struct.Struct(f"{SHAPE_STRIDE}f")
 _CLEAR = (0, 0, 0, 0)
@@ -43,6 +59,10 @@ _ARC_TOLERANCE = 0.1  # max distance, in pixels, between a polygon edge and the 
 _STAMP_PIXELS = 4096  # larger thin rotated shapes fall back to polygons
 _STAMP_CACHE = 4096
 _SUBPIXEL = 32  # stamp positions are quantized to 1/32 pixel
+_POLYGON_SUBPIXEL = 4  # polygon masks are rasterized at 4x, so positions snap to 1/4 pixel
+_POLYGON_FINE_PIXELS = 256 * 256  # larger polygon masks are rasterized at 2x instead of 4x
+_POLYGON_CACHE = 512
+_TRANSFORM_CACHE = 256
 
 Rgba = tuple[int, int, int, int]
 Premultiplied = tuple[float, float, float, float]
@@ -69,7 +89,12 @@ class SoftwareBackend:
         self._scratch: pygame.Surface | None = None
         self._masks: dict[tuple[float, ...], _Mask] = {}
         self._stamps: dict[tuple[object, ...], tuple[pygame.Surface, int, int]] = {}
+        self._images: dict[int, pygame.Surface] = {}
+        self._transformed: dict[tuple[object, ...], pygame.Surface] = {}
+        self._polygon_masks: dict[tuple[object, ...], _Mask] = {}
         self._closed = False
+        self._release_token, self._release_queue = register_renderer()
+        weakref.finalize(self, unregister_renderer, self._release_token)
 
     @classmethod
     def offscreen(cls, width: int, height: int, *, scale: float = 1.0) -> SoftwareBackend:
@@ -87,11 +112,16 @@ class SoftwareBackend:
     def render(self, draw_list: DrawList) -> None:
         if self._closed:
             raise LifecycleError("This renderer has been closed and can't draw anymore.")
+        if not self._release_queue.empty():
+            self._release_images(drain(self._release_queue))
         r, g, b, _ = draw_list.clear_color._unit
         try:
             self._surface.fill((_byte(r), _byte(g), _byte(b)))
-            for record in _RECORD.iter_unpack(draw_list.data):
-                self._draw_shape(record)
+            if draw_list.images or draw_list.polygon_runs:
+                self._render_mixed(draw_list)
+            else:
+                for record in _RECORD.iter_unpack(draw_list.data):
+                    self._draw_shape(record)
         except pygame.error as exc:
             raise BackendError(f"The CPU renderer failed while drawing: {exc}") from exc
 
@@ -102,9 +132,164 @@ class SoftwareBackend:
 
     def close(self) -> None:
         self._closed = True
+        unregister_renderer(self._release_token)
         self._scratch = None
         self._masks.clear()
         self._stamps.clear()
+        self._images.clear()
+        self._transformed.clear()
+        self._polygon_masks.clear()
+
+    def _render_mixed(self, draw_list: DrawList) -> None:
+        images, runs = draw_list.images, draw_list.polygon_runs
+        current = run = 0
+        for index, record in enumerate(_RECORD.iter_unpack(draw_list.data)):
+            kind = record[4]
+            if kind == KIND_IMAGE:
+                while current + 1 < len(images) and images[current + 1][0] <= index:
+                    current += 1
+                self._draw_image(record, images[current][1])
+            elif kind == KIND_POLYGON:
+                while runs[run][1] <= index:
+                    run += 1
+                ref = int(record[7])
+                count, first = divmod(ref, BATCH_VERTICES)
+                points = draw_list.polygon_vertices(runs[run][2], first, count)
+                self._draw_polygon(record, points)
+            else:
+                self._draw_shape(record)
+
+    def _release_images(self, image_ids: list[int]) -> None:
+        released = set(image_ids)
+        for image_id in released:
+            self._images.pop(image_id, None)
+        for key in [key for key in self._transformed if key[0] in released]:
+            del self._transformed[key]
+
+    # Images ---------------------------------------------------------------------------
+
+    def _draw_image(self, record: tuple[float, ...], image: ImageData) -> None:
+        x, y, hw, hh, _, rotation, smooth = record[:7]
+        source = (record[12], record[13], record[14], record[15])
+        s = self._scale
+        x, y, hw, hh = x * s, y * s, hw * s, hh * s
+        width, height = self._bounds.size
+        if hw > width or hh > height:  # only transform the part that can be seen
+            fitted = _fit_image(x, y, hw, hh, math.degrees(rotation), source, (width, height))
+            if fitted is None:
+                return
+            x, y, hw, hh, source = fitted
+        left, top, right, bottom = source
+        x0, x1 = sorted((left, right))
+        y0, y1 = sorted((top, bottom))
+        if not (x1 > x0 and y1 > y0):
+            return
+        # Whole texels covering the source, scaled by the same factor, and shifted so the
+        # source rectangle itself lands on the destination.
+        crop = (math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1))
+        per_x, per_y = 2.0 * hw / (x1 - x0), 2.0 * hh / (y1 - y0)
+        size = (round((crop[2] - crop[0]) * per_x), round((crop[3] - crop[1]) * per_y))
+        du = ((crop[0] + crop[2]) - (x0 + x1)) / 2.0 * per_x * (-1.0 if right < left else 1.0)
+        dv = ((crop[1] + crop[3]) - (y0 + y1)) / 2.0 * per_y * (-1.0 if bottom < top else 1.0)
+        if max(size) > 4 * max(width, height):  # extreme magnification: approximate
+            size, du, dv = (round(2.0 * hw), round(2.0 * hh)), 0.0, 0.0
+        if size[0] < 1 or size[1] < 1:
+            return
+        c, sn = math.cos(rotation), math.sin(rotation)
+        cx, cy = x + du * c - dv * sn, y + du * sn + dv * c
+        tint = _premultiplied(record[8], record[9], record[10], record[11])
+        flips = (right < left, bottom < top)
+        key = (image.id, crop, flips, size, rotation, smooth, tint)
+        surface = self._transformed.get(key)
+        if surface is None:
+            surface = self._transform_image(image, crop, flips, size, rotation, smooth > 0.5, tint)
+            if surface is None:
+                return
+            if len(self._transformed) >= _TRANSFORM_CACHE:
+                self._transformed.clear()
+            self._transformed[key] = surface
+        w, h = surface.get_size()
+        position = (math.floor(cx - w / 2 + 0.5), math.floor(cy - h / 2 + 0.5))
+        self._surface.blit(surface, position, special_flags=pygame.BLEND_PREMULTIPLIED)
+
+    def _transform_image(
+        self,
+        image: ImageData,
+        crop: tuple[int, int, int, int],
+        flips: tuple[bool, bool],
+        size: tuple[int, int],
+        rotation: float,
+        smooth: bool,
+        tint: Rgba,
+    ) -> pygame.Surface | None:
+        """Crop, flip, scale, rotate and tint an image, keeping it premultiplied."""
+        source = self._images.get(image.id)
+        if source is None:
+            # frombytes copies: the surface never aliases the image's pixels.
+            source = pygame.image.frombytes(image.pixels, image.size, "RGBA")
+            self._images[image.id] = source
+        area = pygame.Rect(crop[0], crop[1], crop[2] - crop[0], crop[3] - crop[1])
+        area = area.clip(source.get_rect())
+        if not area.w or not area.h:
+            return None
+        surface = source.subsurface(area)
+        if flips[0] or flips[1]:
+            surface = pygame.transform.flip(surface, *flips)
+        if surface.get_size() != size:
+            scale = pygame.transform.smoothscale if smooth else pygame.transform.scale
+            surface = scale(surface, size)
+        if rotation:
+            degrees = -math.degrees(rotation)  # pygame turns counterclockwise
+            if smooth:
+                surface = pygame.transform.rotozoom(surface, degrees, 1.0)
+            else:
+                surface = pygame.transform.rotate(surface, degrees)
+        if tint != (255, 255, 255, 255):
+            if surface.get_parent() is source:
+                surface = surface.copy()
+            surface.fill(tint, special_flags=pygame.BLEND_RGBA_MULT)
+        return surface
+
+    # Polygons -------------------------------------------------------------------------
+
+    def _draw_polygon(self, record: tuple[float, ...], points: tuple[float, ...]) -> None:
+        x, y, _, _, _, rotation, outline_width = record[:7]
+        s = self._scale
+        x, y, outline_width = x * s, y * s, outline_width * s
+        ix, iy = math.floor(x), math.floor(y)
+        qx = round((x - ix) * _POLYGON_SUBPIXEL)
+        qy = round((y - iy) * _POLYGON_SUBPIXEL)
+        bounds = self._bounds
+        margin = math.ceil(outline_width) + 4
+        clip = (
+            bounds.left - ix - margin,
+            bounds.top - iy - margin,
+            bounds.right - ix + margin,
+            bounds.bottom - iy + margin,
+        )
+        c, sn = math.cos(rotation), math.sin(rotation)
+        ox, oy = qx / _POLYGON_SUBPIXEL, qy / _POLYGON_SUBPIXEL
+        vertices = [
+            (ox + (lx * c - ly * sn) * s, oy + (lx * sn + ly * c) * s)
+            for lx, ly in zip(points[0::2], points[1::2], strict=True)
+        ]
+        xs = [px for px, _ in vertices]
+        ys = [py for _, py in vertices]
+        if max(xs) < clip[0] or min(xs) > clip[2] or max(ys) < clip[1] or min(ys) > clip[3]:
+            return
+        inside = min(xs) >= clip[0] and max(xs) <= clip[2]
+        inside = inside and min(ys) >= clip[1] and max(ys) <= clip[3]
+        key = (points, rotation, outline_width, qx, qy, s, None if inside else clip)
+        mask = self._polygon_masks.get(key)
+        if mask is None:
+            if len(self._polygon_masks) >= _POLYGON_CACHE:
+                self._polygon_masks.clear()
+            mask = _polygon_mask(vertices, outline_width, None if inside else clip)
+            self._polygon_masks[key] = mask
+        fill = _rgba(record[8], record[9], record[10], record[11])
+        line = _rgba(record[12], record[13], record[14], record[15]) if outline_width else None
+        surface, left, top = _color_mask(mask, fill, line)
+        self._surface.blit(surface, (ix + left, iy + top), special_flags=pygame.BLEND_PREMULTIPLIED)
 
     def _draw_shape(self, record: tuple[float, ...]) -> None:
         x, y, hw, hh, kind, rotation, outline_width = record[:7]
@@ -328,6 +513,55 @@ def _color_mask(mask: _Mask, fill: Rgba, line: Rgba | None) -> tuple[pygame.Surf
         band.fill(_premultiplied_bytes(line), special_flags=pygame.BLEND_RGBA_MULT)
         surface.blit(band, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
     return surface, left, top
+
+
+def _polygon_mask(
+    vertices: list[Point], outline_width: float, clip: tuple[int, int, int, int] | None
+) -> _Mask:
+    """Coverage of a polygon (pixel coordinates relative to its mask's origin), and of the
+    band within ``outline_width`` of its edge, in `_make_mask`'s format.
+
+    Rasterized at 4x (2x for large masks) and averaged down. ``clip`` limits the mask to
+    the part of the target that can be seen, plus a margin wider than the outline.
+    """
+    xs = [px for px, _ in vertices]
+    ys = [py for _, py in vertices]
+    left, top = math.floor(min(xs)) - 2, math.floor(min(ys)) - 2
+    right, bottom = math.ceil(max(xs)) + 2, math.ceil(max(ys)) + 2
+    if clip is not None:
+        left, top = max(left, clip[0]), max(top, clip[1])
+        right, bottom = min(right, clip[2]), min(bottom, clip[3])
+    size = (right - left, bottom - top)
+    ss = 4 if size[0] * size[1] <= _POLYGON_FINE_PIXELS else 2
+    fine = [((px - left) * ss, (py - top) * ss) for px, py in vertices]
+    edge = (-ss, -ss, (size[0] + 1) * ss, (size[1] + 1) * ss)  # just outside the mask
+    shape = pygame.Surface((size[0] * ss, size[1] * ss), pygame.SRCALPHA)
+    # Clipping first keeps SDL's cost proportional to the mask, not to the polygon. The
+    # edges clipping adds run outside the mask, so the even-odd fill inside is unchanged.
+    outline = _clip(fine, *edge) if clip is not None else fine
+    if len(outline) >= 3:
+        pygame.draw.polygon(shape, (255, 255, 255, 255), outline)
+    if outline_width <= 0:
+        return pygame.transform.smoothscale(shape, size), None, left, top
+    # The fill shows where the shape is farther than outline_width from every edge:
+    # erase a band of that radius around each edge (rectangles plus round joins).
+    inner = shape.copy()
+    radius = outline_width * ss
+    clear = (0, 0, 0, 0)
+    reach = (edge[0] - radius, edge[1] - radius, edge[2] + radius, edge[3] + radius)
+    for (x1, y1), (x2, y2) in zip(fine, fine[1:] + fine[:1], strict=True):
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length > 0:
+            nx, ny = -(y2 - y1) / length * radius, (x2 - x1) / length * radius
+            band = [(x1 + nx, y1 + ny), (x2 + nx, y2 + ny), (x2 - nx, y2 - ny), (x1 - nx, y1 - ny)]
+            band = _clip(band, *edge)
+            if len(band) >= 3:
+                pygame.draw.polygon(inner, clear, band)
+        if reach[0] <= x1 <= reach[2] and reach[1] <= y1 <= reach[3]:
+            pygame.draw.circle(inner, clear, (round(x1), round(y1)), max(1, round(radius)))
+    shape.blit(inner, (0, 0), special_flags=pygame.BLEND_RGBA_SUB)  # shape - inner = band
+    fill = pygame.transform.smoothscale(inner, size)
+    return fill, pygame.transform.smoothscale(shape, size), left, top
 
 
 def _premultiplied_bytes(color: Rgba) -> Rgba:

@@ -96,7 +96,11 @@ The first runs on GitHub failed, and each failure was fixed before this report w
 commit `f66362a` every job that ran passed: 1,001 headless tests on each of Linux, Windows and
 macOS under Python 3.10 to 3.13; the GPU renderer on Mesa llvmpipe (72 passed, 1 macOS-only test
 skipped); the lowest declared dependencies on Linux (1,096 passed, 3 skipped); and real windows on
-all three systems.
+Linux and Windows, and on macOS under Python 3.13. The macOS Python 3.10 real-window job did not
+run on `f66362a`: it was cancelled twice, before any step, because no hosted runner picked it up.
+It first ran on `20b6a5c`, which only adds the documentation-site workflow, in run
+[51789097982](https://github.com/deekshith-poojary98/play-kit/actions/runs/51789097982): all 22
+jobs passed, that one with 96 tests passed and 2 skipped.
 
 | Failure | Cause | Fix |
 |---|---|---|

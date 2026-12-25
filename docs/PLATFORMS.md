@@ -32,6 +32,10 @@ so CI never proves the GPU renderer on a real graphics card.
 | Lowest declared pygame-ce and moderngl | pass (Python 3.10) | not run | not run |
 | Vsync pacing and the hardware-GPU tests | skipped: no hardware GPU | skipped | skipped |
 
+Source: run [51789097982](https://github.com/deekshith-poojary98/play-kit/actions/runs/51789097982)
+on commit `20b6a5c`, all 22 jobs passed. It is the first run in which every job ran: on `f66362a`
+the macOS Python 3.10 real-window job was cancelled twice before any step.
+
 What the first CI runs found and what was fixed:
 
 - **Windows without OpenGL 3.3 crashed.** SDL returned a window whose context

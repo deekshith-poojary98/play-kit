@@ -1,11 +1,12 @@
 """The backend-neutral command buffer every renderer consumes.
 
-A frame is described entirely by a `DrawList`: a clear color plus a flat array of
-shape records. Objects and the immediate-mode canvas *write* draw lists; render
-backends *read* them. Nothing else crosses the boundary, which is what lets a
-renderer be replaced without touching user code.
+A frame is described entirely by a `DrawList`: a clear color, a flat array of
+records, and the images and polygon vertices those records refer to. Objects and
+the immediate-mode canvas *write* draw lists; render backends *read* them.
+Nothing else crosses the boundary, which is what lets a renderer be replaced
+without touching user code.
 
-Each shape record is ``SHAPE_STRIDE`` 32-bit floats, in this order::
+Each record is ``SHAPE_STRIDE`` 32-bit floats. Circles and rectangles::
 
     0  x            center, pixels from the left edge
     1  y            center, pixels from the top edge
@@ -18,6 +19,22 @@ Each shape record is ``SHAPE_STRIDE`` 32-bit floats, in this order::
     8-11   fill rgba     0..1, straight (not premultiplied) alpha
     12-15  outline rgba  0..1, straight alpha
 
+Images (``KIND_IMAGE``) use slot 6 for smoothing (1.0 = linear filtering, 0.0 =
+nearest texel), slots 8-11 for the tint (straight alpha, opacity applied), and
+slots 12-15 for the source rectangle in texels of the image: left, top, right,
+bottom, with right < left or bottom < top for a flipped image. The image itself
+is the entry of `DrawList.images` in effect at that record.
+
+Polygons (``KIND_POLYGON``) are records like rectangles whose half sizes bound
+their vertices; slot 7 holds ``first + count * BATCH_VERTICES``: where the
+polygon's ``count`` vertices start within its batch of `DrawList.vertex_data`,
+and how many there are. Vertices are relative to the record's center and not
+rotated. They are stored in batches of ``UNIFORM_BLOCK_BYTES`` (two vertices per
+16 bytes, each polygon starting on a 16-byte boundary), so a renderer can hand
+one batch at a time to a uniform block of OpenGL 3.3's guaranteed minimum size.
+A polygon never spans two batches. `DrawList.polygon_runs` lists the consecutive
+polygon records sharing a batch.
+
 The layout is deliberately GPU-friendly (four vec4s, uploaded without repacking),
 but it is plain data: the CPU renderer reads the very same records.
 
@@ -27,22 +44,41 @@ beyond ``FAST_LIMIT`` pixels are either dropped (when they cannot reach the
 viewport) or replaced by an equivalent shape near it (see `_fit`). Every
 renderer therefore receives the same, float32-representable geometry,
 whatever values the application used.
+
+A frame with no image and no polygon has empty `images` and `polygon_runs`;
+renderers then draw every record in one go, exactly as before either existed.
 """
 
 from __future__ import annotations
 
 import math
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from fractions import Fraction
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..color import Color
+
+if TYPE_CHECKING:
+    from .resources import ImageData
 
 SHAPE_STRIDE = 16
 SHAPE_BYTES = SHAPE_STRIDE * 4
 KIND_CIRCLE = 0.0
 KIND_RECTANGLE = 1.0
+KIND_IMAGE = 2.0
+KIND_POLYGON = 3.0
+
+UNIFORM_BLOCK_BYTES = 16384
+"""Bytes of polygon vertices per batch: OpenGL 3.3's minimum GL_MAX_UNIFORM_BLOCK_SIZE."""
+BATCH_VERTICES = UNIFORM_BLOCK_BYTES // 8
+"""Vertices per batch (2,048): two float32 (x, y) pairs per 16-byte vec4."""
+MAX_POLYGON_VERTICES = 64
+"""Most vertices one polygon may have, so every batch holds at least 32 polygons."""
+MAX_POLYGON_SIZE = 2.0**21
+"""Largest width or height of a polygon's (unrotated) vertices, in pixels."""
+_BATCH_SLOTS = UNIFORM_BLOCK_BYTES // 16
+_vertex_structs = [struct.Struct(f"{2 * n}f") for n in range(MAX_POLYGON_VERTICES + 1)]
 
 FAST_LIMIT = 2.0**21
 """Coordinates and sizes below this (in pixels) are packed unchanged."""
@@ -67,7 +103,18 @@ class DrawList:
     docs/PERFORMANCE.md).
     """
 
-    __slots__ = ("_buffer", "clear_color", "count", "viewport")
+    __slots__ = (
+        "_batch_slots",
+        "_buffer",
+        "_last_image",
+        "_vertices",
+        "clear_color",
+        "count",
+        "images",
+        "polygon_runs",
+        "vertex_batches",
+        "viewport",
+    )
 
     def __init__(self, capacity: int = 256, *, viewport: tuple[float, float] | None = None) -> None:
         self.clear_color: Color = Color(0, 0, 0)
@@ -75,16 +122,42 @@ class DrawList:
         self.count = 0
         self.viewport = viewport
         """Logical size of the target. Without it, oversized shapes can only be dropped."""
+        self.images: list[tuple[int, ImageData]] = []
+        """``(first record, image)`` wherever the image used by image records changes.
+        Holding them keeps every image of the frame alive until the next `reset`."""
+        self.polygon_runs: list[list[int]] = []
+        """``[first record, end record, batch]`` for each run of polygons sharing a batch."""
+        self.vertex_batches = 0
+        self._vertices = bytearray()
+        self._batch_slots = _BATCH_SLOTS  # the first polygon starts a batch
+        self._last_image: ImageData | None = None
 
     @property
     def data(self) -> memoryview[float]:
         """The packed records of this frame, as a flat view of 32-bit floats."""
         return memoryview(self._buffer)[: self.count * SHAPE_BYTES].cast("f")
 
+    @property
+    def vertex_data(self) -> memoryview:
+        """Polygon vertices: `vertex_batches` blocks of exactly ``UNIFORM_BLOCK_BYTES``."""
+        return memoryview(self._vertices)[: self.vertex_batches * UNIFORM_BLOCK_BYTES]
+
+    def polygon_vertices(self, batch: int, first: int, count: int) -> tuple[float, ...]:
+        """One polygon's vertices as ``(x0, y0, x1, y1, ...)``, relative to its center."""
+        offset = batch * UNIFORM_BLOCK_BYTES + first * 8
+        return _vertex_structs[count].unpack_from(self._vertices, offset)
+
     def reset(self, clear_color: Color) -> None:
         """Empty the list for a new frame, keeping its allocated memory."""
         self.clear_color = clear_color
         self.count = 0
+        if self.images:
+            self.images.clear()
+            self._last_image = None
+        if self.vertex_batches:
+            self.polygon_runs.clear()
+            self.vertex_batches = 0
+            self._batch_slots = _BATCH_SLOTS
 
     def add_shape(
         self,
@@ -142,6 +215,202 @@ class DrawList:
             orr, og, ob, oa,
         )  # fmt: skip
         self.count = count + 1
+
+    def add_image(
+        self,
+        image: ImageData,
+        x: float,
+        y: float,
+        half_width: float,
+        half_height: float,
+        rotation_degrees: float,
+        source: tuple[float, float, float, float],
+        tint: Color,
+        opacity: float,
+        smooth: bool,
+    ) -> None:
+        """Append part of an image, ``source`` (texels: left, top, right, bottom), stretched
+        over a rectangle. Invisible, empty and unreachable images are dropped."""
+        tr, tg, tb, ta = tint._unit
+        ta *= opacity
+        if ta <= 0.0:
+            return
+        if not (
+            abs(x) + abs(y) + half_width + half_height < FAST_LIMIT
+            and half_width > 0.0 < half_height
+        ):
+            fitted = _fit_image(
+                x, y, half_width, half_height, rotation_degrees, source, self.viewport
+            )
+            if fitted is None:
+                return
+            x, y, half_width, half_height, source = fitted
+        rotation = _radians(rotation_degrees)
+        if rotation is None:
+            return
+        if image is not self._last_image:
+            self.images.append((self.count, image))
+            self._last_image = image
+        left, top, right, bottom = source
+        _pack_shape(
+            self._next_record(), self.count * SHAPE_BYTES,
+            x, y, half_width, half_height,
+            KIND_IMAGE, rotation, 1.0 if smooth else 0.0, 0.0,
+            tr, tg, tb, ta,
+            left, top, right, bottom,
+        )  # fmt: skip
+        self.count += 1
+
+    def add_polygon(
+        self,
+        x: float,
+        y: float,
+        points: Sequence[float],
+        rotation_degrees: float,
+        fill: Color | None,
+        outline: Color | None,
+        outline_width: float,
+        opacity: float,
+    ) -> None:
+        """Append a polygon: ``points`` is ``(x0, y0, x1, y1, ...)`` relative to ``(x, y)``,
+        before rotation. Invisible, empty and unreachable polygons are dropped.
+
+        The caller validates the shape itself (a simple polygon); this only refuses
+        what would make the record unsafe, with a `ValueError`.
+        """
+        fr, fg, fb, fa = fill._unit if fill is not None else _NO_COLOR
+        if outline is None or outline_width <= 0:
+            orr, og, ob, oa = _NO_COLOR
+            outline_width = 0.0
+        else:
+            orr, og, ob, oa = outline._unit
+        fa *= opacity
+        oa *= opacity
+        if fa <= 0.0 and oa <= 0.0:
+            return
+        n = len(points) // 2
+        if len(points) % 2 or not 3 <= n <= MAX_POLYGON_VERTICES:
+            raise ValueError(
+                f"A polygon needs 3 to {MAX_POLYGON_VERTICES} vertices, got {len(points) / 2:g}."
+            )
+        half_width = max(map(abs, points[0::2]))
+        half_height = max(map(abs, points[1::2]))
+        if not (
+            math.isfinite(sum(map(abs, points)))  # max() can miss a nan
+            and half_width <= MAX_POLYGON_SIZE / 2
+            and half_height <= MAX_POLYGON_SIZE / 2
+        ):
+            raise ValueError(
+                f"A polygon's vertices must be finite and at most {MAX_POLYGON_SIZE:g} pixels "
+                f"from side to side, got half sizes {half_width!r} x {half_height!r}."
+            )
+        if half_width <= 0.0 or half_height <= 0.0:
+            return
+        reach = math.hypot(half_width, half_height) + outline_width + _MARGIN
+        if not abs(x) + abs(y) + reach < FAST_LIMIT and not _reaches_viewport(
+            x, y, reach, self.viewport
+        ):
+            return
+        rotation = _radians(rotation_degrees)
+        if rotation is None:
+            return
+
+        slots = (n + 1) >> 1
+        if self._batch_slots + slots > _BATCH_SLOTS:
+            self.vertex_batches += 1
+            self._batch_slots = 0
+            needed = self.vertex_batches * UNIFORM_BLOCK_BYTES
+            if len(self._vertices) < needed:
+                vertices = bytearray(max(needed, 2 * len(self._vertices)))
+                vertices[: len(self._vertices)] = self._vertices
+                self._vertices = vertices
+        batch = self.vertex_batches - 1
+        first = self._batch_slots * 2
+        _vertex_structs[n].pack_into(
+            self._vertices, batch * UNIFORM_BLOCK_BYTES + first * 8, *points
+        )
+        self._batch_slots += slots
+
+        count = self.count
+        _pack_shape(
+            self._next_record(), count * SHAPE_BYTES,
+            x, y, half_width, half_height,
+            KIND_POLYGON, rotation, outline_width, float(first + n * BATCH_VERTICES),
+            fr, fg, fb, fa,
+            orr, og, ob, oa,
+        )  # fmt: skip
+        runs = self.polygon_runs
+        if runs and runs[-1][1] == count and runs[-1][2] == batch:
+            runs[-1][1] = count + 1
+        else:
+            runs.append([count, count + 1, batch])
+        self.count = count + 1
+
+    def _next_record(self) -> bytearray:
+        """The record buffer, grown if the next record does not fit."""
+        offset = self.count * SHAPE_BYTES
+        if offset >= len(self._buffer):
+            buffer = bytearray(2 * len(self._buffer) or SHAPE_BYTES)
+            buffer[:offset] = self._buffer[:offset]
+            self._buffer = buffer
+        return self._buffer
+
+
+def _radians(degrees: float) -> float | None:
+    """``degrees`` within one turn, in radians; None for nan and infinities."""
+    if not -360.0 <= degrees <= 360.0:
+        degrees %= 360.0
+        if degrees != degrees:
+            return None
+    return degrees * 0.017453292519943295
+
+
+def _reaches_viewport(
+    x: float, y: float, reach: float, viewport: tuple[float, float] | None
+) -> bool:
+    """Whether a disk of radius ``reach`` around ``(x, y)`` can touch the viewport."""
+    if not (math.isfinite(x) and math.isfinite(y)):
+        return False
+    if viewport is None:
+        return max(abs(x), abs(y)) + reach < _FLOAT32_MAX
+    width, height = viewport
+    dx = max(-x, 0.0, x - width)
+    dy = max(-y, 0.0, y - height)
+    return math.hypot(dx, dy) <= reach
+
+
+def _fit_image(
+    x: float,
+    y: float,
+    half_width: float,
+    half_height: float,
+    rotation_degrees: float,
+    source: tuple[float, float, float, float],
+    viewport: tuple[float, float] | None,
+) -> tuple[float, float, float, float, tuple[float, float, float, float]] | None:
+    """`_fit` for an image: the visible part of the rectangle and of its source texels."""
+    fitted = _fit(KIND_RECTANGLE, x, y, half_width, half_height, rotation_degrees, 0.0, viewport)
+    if fitted is None:
+        return None
+    nx, ny, nhw, nhh, _ = fitted
+    if (nx, ny, nhw, nhh) == (x, y, half_width, half_height):
+        return x, y, half_width, half_height, source
+    angle = math.radians(rotation_degrees % 360.0)
+    c, s = math.cos(angle), math.sin(angle)
+    du = (nx - x) * c + (ny - y) * s
+    dv = (ny - y) * c - (nx - x) * s
+    u0 = (du - nhw + half_width) / (2.0 * half_width)
+    u1 = (du + nhw + half_width) / (2.0 * half_width)
+    v0 = (dv - nhh + half_height) / (2.0 * half_height)
+    v1 = (dv + nhh + half_height) / (2.0 * half_height)
+    left, top, right, bottom = source
+    visible = (
+        left + (right - left) * u0,
+        top + (bottom - top) * v0,
+        left + (right - left) * u1,
+        top + (bottom - top) * v1,
+    )
+    return nx, ny, nhw, nhh, visible
 
 
 def _fit(

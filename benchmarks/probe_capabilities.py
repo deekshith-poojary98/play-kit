@@ -37,6 +37,16 @@ def probe_standalone_gl() -> None:
         print("vendor  :", info["GL_VENDOR"])
         print("renderer:", info["GL_RENDERER"])
         print("max tex :", info["GL_MAX_TEXTURE_SIZE"])
+        # The polygon shader needs one 16,384-byte uniform block (OpenGL 3.3's minimum)
+        # bound at offsets that are multiples of the alignment.
+        for key in (
+            "GL_MAX_UNIFORM_BLOCK_SIZE",
+            "GL_MAX_FRAGMENT_UNIFORM_BLOCKS",
+            "GL_MAX_UNIFORM_BUFFER_BINDINGS",
+            "GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT",
+            "GL_MAX_TEXTURE_IMAGE_UNITS",
+        ):
+            print(f"{key}: {info.get(key)}")
         ctx.release()
     except Exception as exc:  # investigation script: report any failure
         print("FAILED:", type(exc).__name__, exc)
