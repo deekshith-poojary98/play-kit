@@ -38,9 +38,21 @@ flat out vec4 v_outline;
 
 void main() {
     // One pixel of margin so the antialiased edge is never clipped by the quad.
-    vec2 local = in_corner * (in_geom.zw + 1.0);
-    float c = cos(in_params.y);
-    float s = sin(in_params.y);
+    // Clamp the quad along the shape's own axes to the viewport's projection: shapes
+    // inside the screen are untouched, thin rotated bars stay thin, and off-center
+    // shapes never send far-away vertices into a software rasterizer's clipper.
+    vec2 ext = in_geom.zw + 1.0;
+    float c = in_params.x < 0.5 ? 1.0 : cos(in_params.y);
+    float s = in_params.x < 0.5 ? 0.0 : sin(in_params.y);
+    vec2 rel_vp = 0.5 * u_target_size - in_geom.xy;
+    vec2 vp_local = vec2(rel_vp.x * c + rel_vp.y * s, -rel_vp.x * s + rel_vp.y * c);
+    vec2 vp_half = 0.5 * vec2(
+        abs(c) * u_target_size.x + abs(s) * u_target_size.y,
+        abs(s) * u_target_size.x + abs(c) * u_target_size.y
+    ) + 1.0;
+    vec2 lo = clamp(vp_local - vp_half, -ext, ext);
+    vec2 hi = clamp(vp_local + vp_half, -ext, ext);
+    vec2 local = mix(lo, hi, in_corner * 0.5 + 0.5);
     vec2 pixel = in_geom.xy + vec2(local.x * c - local.y * s, local.x * s + local.y * c);
     vec2 ndc = vec2(pixel.x / u_target_size.x * 2.0 - 1.0, 1.0 - pixel.y / u_target_size.y * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);

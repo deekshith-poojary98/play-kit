@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 import random
+import subprocess
+import sys
 import time
 from fractions import Fraction
 
@@ -309,12 +311,68 @@ def test_a_huge_circle_covering_the_screen_fills_it(backend: str) -> None:
     assert result.pixel(WIDTH - 1, HEIGHT - 1) == pk.Color(255, 0, 0)
 
 
-@pytest.mark.parametrize("radius", [1e7, 1e12])
+@pytest.mark.parametrize("radius", [74.0, 500.0, 1e7, 1e12])
 def test_the_edge_of_a_huge_circle_lands_where_it_should(backend: str, radius: float) -> None:
-    # Center far to the left; the edge crosses the screen at x = 32.
-    result = render(backend, pk.Circle(32 - radius, 24, radius, fill="red"))
+    # Center far to the left; the edge crosses the screen at x = 32. Radii like 74 and 500
+    # also catch software rasterizers whose clipper drops off-center quads before _fit kicks in.
+    result = render(backend, pk.Circle(32 - radius, 24, radius, rotation=37, fill="red"))
     assert result.pixel(28, 24) == pk.Color(255, 0, 0)
     assert result.pixel(36, 24) == pk.Color(0, 0, 0)
+
+
+_APPLE_SW_PROGRAM = """
+import ctypes, math, moderngl, play_kit as pk
+from play_kit.rendering.gpu import OpenGLBackend
+from play_kit.rendering.drawlist import DrawList
+
+ogl = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
+attrs = (ctypes.c_int * 7)(70, 0x00020400, 99, 0x3200, 0)  # kCGLRendererGenericFloatID, 3.2 core
+pix = ctypes.c_void_p(); npix = ctypes.c_int(); ctx = ctypes.c_void_p()
+assert ogl.CGLChoosePixelFormat(attrs, ctypes.byref(pix), ctypes.byref(npix)) == 0
+assert ogl.CGLCreateContext(pix, None, ctypes.byref(ctx)) == 0
+assert ogl.CGLSetCurrentContext(ctx) == 0
+mctx = moderngl.create_context()
+assert "Software" in mctx.info["GL_RENDERER"], mctx.info["GL_RENDERER"]
+
+backend = OpenGLBackend(mctx, 64, 48, offscreen=True)
+dl = DrawList(viewport=(64, 48))
+for radius in (74.0, 500.0, 1e7, 1e12):
+    dl.reset(pk.Color(0, 0, 0))
+    pk.Circle(32 - radius, 24, radius, rotation=37, fill="red")._emit(dl)
+    backend.render(dl)
+    px = backend.read_pixels()
+    assert px[(24 * 64 + 28) * 4] == 255, f"circle {radius} missing inside"
+    assert px[(24 * 64 + 36) * 4] == 0, f"circle {radius} leaked outside"
+for radius in (150.0, 1e7):
+    rad = math.radians(35)
+    ux, uy = math.cos(rad), math.sin(rad)
+    dl.reset(pk.Color(0, 0, 0))
+    rect = pk.Rectangle(
+        32 - radius * ux, 24 - radius * uy, 2 * radius, 2 * radius, rotation=35, fill="red"
+    )
+    rect._emit(dl)
+    backend.render(dl)
+    px = backend.read_pixels()
+    ix, iy = int(32 - 6 * ux), int(24 - 6 * uy)
+    ox, oy = int(32 + 6 * ux), int(24 + 6 * uy)
+    assert px[(iy * 64 + ix) * 4] == 255 and px[(oy * 64 + ox) * 4] == 0
+backend.close()
+"""
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS CGL software renderer only")
+def test_off_center_and_huge_shapes_render_on_apples_software_rasterizer() -> None:
+    """GitHub's headless macOS runners use Apple Software Renderer, whose clipper drops
+    quads with vertices far outside the viewport unless the vertex shader clamps them."""
+    result = subprocess.run(
+        [sys.executable, "-c", _APPLE_SW_PROGRAM],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
 
 
 def test_a_huge_rotated_rectangle_draws_quickly(backend: str) -> None:
