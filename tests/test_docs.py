@@ -17,7 +17,7 @@ FENCE = re.compile(r"```python\n(.*?)```", re.DOTALL)
 SAMPLES = [
     pytest.param(code, id=f"{path.name}#{i}")
     for path in DOCS
-    for i, code in enumerate(FENCE.findall(path.read_text()))
+    for i, code in enumerate(FENCE.findall(path.read_text(encoding="utf-8")))
 ]
 
 

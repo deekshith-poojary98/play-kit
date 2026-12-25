@@ -19,6 +19,9 @@ With ``--require``, a missing capability fails its tests, and so does a run that
 selected no test needing it. ``PLAY_KIT_TEST_REPORT=path.json`` writes the same
 summary as JSON. ``PLAY_KIT_TEST_SIMULATE_MISSING=gpu,window`` pretends those
 capabilities are absent (used to test this machinery itself).
+
+A window test that runs longer than ``PLAY_KIT_WINDOW_TEST_TIMEOUT`` seconds (60)
+ends the run, printing every thread's stack to the real stderr.
 """
 
 from __future__ import annotations
@@ -129,8 +132,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+_real_stderr: int | None = None
+
+
 def pytest_configure(config: pytest.Config) -> None:
+    global _real_stderr
     _required(config)  # fail early on a typo
+    # Output capture is suspended here, so this is the terminal (or CI log), not
+    # pytest's capture file, which is lost when the watchdog ends the process.
+    _real_stderr = os.dup(2)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    global _real_stderr
+    if _real_stderr is not None:
+        os.close(_real_stderr)
+        _real_stderr = None
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -220,7 +237,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             )
 
 
-WINDOW_TEST_TIMEOUT = 60.0
+WINDOW_TEST_TIMEOUT = float(os.environ.get("PLAY_KIT_WINDOW_TEST_TIMEOUT", "60"))
 
 
 @pytest.fixture(autouse=True)
@@ -230,7 +247,8 @@ def _window_watchdog(request: pytest.FixtureRequest) -> Iterator[None]:
     if request.node.get_closest_marker("window") is None:
         yield
         return
-    faulthandler.dump_traceback_later(WINDOW_TEST_TIMEOUT, exit=True)
+    output = sys.stderr if _real_stderr is None else _real_stderr
+    faulthandler.dump_traceback_later(WINDOW_TEST_TIMEOUT, exit=True, file=output)
     try:
         yield
     finally:

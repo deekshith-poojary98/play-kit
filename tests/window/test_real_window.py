@@ -387,6 +387,39 @@ def test_a_lower_fps_cap_is_kept_with_vsync_on() -> None:
     assert 1 / 30 * 0.85 < measured["interval"] < 1 / 30 * 1.2
 
 
+class ReplyingSDL:
+    """The native SDL hook, answering the swap-interval request with ``reply``."""
+
+    def __init__(self, reply: int | None) -> None:
+        self.reply = reply
+
+    def refresh_rate(self, window_id: int) -> float | None:
+        return 60.0
+
+    def set_swap_interval(self, interval: int) -> int | None:
+        return self.reply
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize(
+    ("native", "expected"),
+    [(None, False), (ReplyingSDL(None), False), (ReplyingSDL(0), False), (ReplyingSDL(1), True)],
+    ids=["no-native-hook", "driver-refused", "driver-reports-0", "driver-confirms"],
+)
+def test_vsync_is_reported_only_when_the_driver_confirms_it(
+    monkeypatch: pytest.MonkeyPatch, native: ReplyingSDL | None, expected: bool
+) -> None:
+    from play_kit.platform import _sdl_native
+    from play_kit.platform.sdl import SDLWindow
+
+    monkeypatch.setattr(_sdl_native, "load", lambda window_id: native)
+    window = SDLWindow(*SIZE, "vsync confirmation", opengl=True, vsync=True)
+    try:
+        assert window.vsync is expected
+    finally:
+        window.close()
+
+
 def test_vsync_must_be_a_bool() -> None:
     with pytest.raises(TypeError, match="vsync"):
         pk.create_app(vsync="yes")  # type: ignore[arg-type]
