@@ -102,6 +102,12 @@ def _windows_modules() -> list[str]:  # pragma: no cover - needs Windows
     return paths
 
 
+def parse_gl_version(text: str) -> tuple[int, int] | None:
+    """(major, minor) from a GL_VERSION string such as "3.3.0 NVIDIA 5xx" or "4.1 Metal"."""
+    match = re.match(r"\s*(?:OpenGL ES\s+)?(\d+)\.(\d+)", text)
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
 class _DisplayMode(ctypes.Structure):
     _fields_ = [
         ("format", ctypes.c_uint32),
@@ -141,6 +147,28 @@ class NativeSDL:
         if self._lib.SDL_GL_SetSwapInterval(interval) != 0:
             return None
         return int(self._lib.SDL_GL_GetSwapInterval())
+
+    def opengl_version(self) -> tuple[int, int] | None:
+        """The (major, minor) version of the current OpenGL context, or None if unknown.
+
+        Asked through SDL's own function loader, which also resolves the OpenGL 1.1 entry
+        points of a legacy driver. Needed because SDL can hand back a window whose context
+        is older than the one requested (a Windows machine without a real OpenGL driver),
+        and moderngl then calls entry points that do not exist and crashes the process.
+        """
+        try:
+            lib = self._lib
+            lib.SDL_GL_GetProcAddress.argtypes = [ctypes.c_char_p]
+            lib.SDL_GL_GetProcAddress.restype = ctypes.c_void_p
+            address = lib.SDL_GL_GetProcAddress(b"glGetString")
+            if not address:
+                return None
+            prototype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)  # Windows-only name
+            get_string = prototype(ctypes.c_char_p, ctypes.c_uint)(address)
+            text = get_string(0x1F02)  # GL_VERSION
+        except Exception:
+            return None
+        return parse_gl_version(text.decode("ascii", "replace")) if text else None
 
     def refresh_rate(self, window_id: int) -> float | None:
         """The refresh rate (Hz) of the display the window is on, or None if unknown."""

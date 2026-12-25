@@ -442,6 +442,16 @@ class ReplyingSDL:
     def set_swap_interval(self, interval: int) -> int | None:
         return self.reply
 
+    def opengl_version(self) -> tuple[int, int] | None:
+        return (3, 3)
+
+
+class LegacyDriverSDL(ReplyingSDL):
+    """A driver that returns a window but only an OpenGL 1.1 context (a bare Windows machine)."""
+
+    def opengl_version(self) -> tuple[int, int] | None:
+        return (1, 1)
+
 
 @pytest.mark.gpu
 @pytest.mark.parametrize(
@@ -460,6 +470,31 @@ def test_vsync_is_reported_only_when_the_driver_confirms_it(
     try:
         assert window.vsync is expected
     finally:
+        window.close()
+
+
+def test_a_legacy_opengl_context_is_refused_before_moderngl_can_crash_on_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from play_kit.platform import _sdl_native
+
+    monkeypatch.setattr(_sdl_native, "load", lambda window_id: LegacyDriverSDL(1))
+    with pytest.raises(pk.BackendError, match=r"OpenGL 1\.1.*3\.3 is required"):
+        open_window(*SIZE, "legacy driver", "gpu", vsync=False)
+
+
+def test_auto_falls_back_to_the_cpu_when_the_context_is_legacy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from play_kit.platform import _sdl_native
+
+    monkeypatch.setattr(_sdl_native, "load", lambda window_id: LegacyDriverSDL(1))
+    with pytest.warns(pk.BackendFallbackWarning, match=r"OpenGL 1\.1"):
+        window, renderer, info = open_window(*SIZE, "legacy driver", "auto", vsync=False)
+    try:
+        assert info.kind == "cpu"
+    finally:
+        renderer.close()
         window.close()
 
 

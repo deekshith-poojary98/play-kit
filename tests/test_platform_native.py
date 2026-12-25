@@ -83,3 +83,19 @@ def test_failure_to_enumerate_libraries_means_no_native_hooks(
 
     monkeypatch.setattr(native, "_loaded_libraries", broken)
     assert native.load(window_id=1) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("3.3.0 NVIDIA 551.23", (3, 3)),
+        ("4.1 Metal - 90.5", (4, 1)),
+        ("1.1.0", (1, 1)),
+        ("4.5 (Core Profile) Mesa 24.0", (4, 5)),
+        ("OpenGL ES 3.2 Mesa", (3, 2)),
+        ("", None),
+        ("unknown", None),
+    ],
+)
+def test_the_opengl_version_string_is_parsed(text: str, expected: tuple[int, int] | None) -> None:
+    assert native.parse_gl_version(text) == expected

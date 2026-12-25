@@ -119,6 +119,12 @@ class SDLWindow:
     def _configure_display(self, *, vsync: bool, opengl: bool) -> None:
         assert self._window is not None
         native = _sdl_native.load(self._window.id)
+        if opengl and native is not None:
+            version = native.opengl_version()
+            if version is not None and version < (3, 3):
+                raise RuntimeError(
+                    f"the driver provides OpenGL {version[0]}.{version[1]}, and 3.3 is required"
+                )
         if native is not None:
             self.refresh_rate = native.refresh_rate(self._window.id)
         if self.refresh_rate is None:
