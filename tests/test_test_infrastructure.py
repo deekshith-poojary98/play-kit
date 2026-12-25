@@ -100,7 +100,7 @@ def test_an_unknown_capability_name_is_a_usage_error(tmp_path: Path) -> None:
 def test_the_json_report_distinguishes_verified_from_skipped(tmp_path: Path) -> None:
     report = tmp_path / "report.json"
     session(tmp_path, missing="gpu", env={"PLAY_KIT_TEST_REPORT": str(report)})
-    data = json.loads(report.read_text())
+    data = json.loads(report.read_text(encoding="utf-8"))
     assert data["capabilities"]["gpu"]["available"] is False
     assert data["tests"]["gpu"] == {"skipped": 1}
     assert data["tests"]["headless"] == {"passed": 1}
@@ -118,6 +118,36 @@ def test_these_sessions_ignore_the_outer_runs_requirements_and_report(
     assert not outer_report.exists()
 
 
+HANGING_WINDOW_TEST = """
+import time
+import pytest
+import conftest
+
+conftest._probed["window"] = conftest.Capability(True, "assumed by this test")
+
+@pytest.mark.window
+def test_hangs_like_a_blocked_swap():
+    time.sleep(60)
+"""
+
+
+def test_a_hung_window_test_ends_the_run_and_shows_where_it_hung(tmp_path: Path) -> None:
+    shutil.copy(Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py")
+    (tmp_path / "test_hang.py").write_text(HANGING_WINDOW_TEST)
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-W", "ignore"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=environment("", {"PLAY_KIT_WINDOW_TEST_TIMEOUT": "1"}),
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert "Timeout" in result.stderr
+    assert "test_hangs_like_a_blocked_swap" in result.stderr
+
+
 def test_a_test_needing_two_capabilities_counts_under_both(tmp_path: Path) -> None:
     shutil.copy(Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py")
     (tmp_path / "test_both.py").write_text(
@@ -131,6 +161,6 @@ def test_a_test_needing_two_capabilities_counts_under_both(tmp_path: Path) -> No
         env=environment("gpu", {"PLAY_KIT_TEST_REPORT": str(report)}),
         check=False,
     )
-    tests = json.loads(report.read_text())["tests"]
+    tests = json.loads(report.read_text(encoding="utf-8"))["tests"]
     assert tests["gpu"] == {"skipped": 1}
     assert "headless" not in tests or not tests["headless"].get("passed")

@@ -1,4 +1,5 @@
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -7,5 +8,18 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+
+# Benchmark and test-run outputs (PLAY_KIT_TEST_REPORT, hardware-validation.yml)
 benchmarks/results/
+report.json
+benchmark-frame-phases.txt
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
 project-prompt.md

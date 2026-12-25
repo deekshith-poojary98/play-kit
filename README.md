@@ -41,8 +41,10 @@ app.start()
 
 ## Install
 
+Play-Kit is not on PyPI yet. Install it from a checkout (Python 3.10 or newer):
+
 ```
-pip install play-kit          # Python 3.10+; or: pip install -e . from a checkout
+pip install -e path/to/play-kit
 ```
 
 Then read **[Getting started](docs/getting-started.md)** and run the examples:
@@ -60,21 +62,51 @@ transparency), persistent objects and immediate drawing, layers and scene
 switching, frame-rate-independent updates, keyboard and mouse input, GPU and
 CPU renderers with automatic selection, headless testing.
 
+Also works: vsync (`pk.create_app(vsync=False)` to turn it off), HiDPI
+rendering with coordinates that stay in logical pixels, `app.display` (real
+size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
+a second window, and a broken pygame installation.
+
 Not yet: text, images/sprites, lines/polygons, audio, input event callbacks,
-window options (resizable, fullscreen, HiDPI, vsync). See the
-[roadmap](docs/DEVELOPMENT_ROADMAP.md).
+resizable and fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+
+### Platform support
+
+| Platform | Status |
+|---|---|
+| macOS, Apple Silicon | **Verified**: full test suite, real windows and GPU, Python 3.10 to 3.13 |
+| macOS, Intel | Not verified |
+| Windows 10 / 11 | **Not verified** (CI jobs written, never run) |
+| Linux desktop | **Not verified** (CI jobs written, never run) |
+
+Raspberry Pi and the browser are out of scope for 0.x. Details, and exactly what
+"verified" means, are in [docs/PLATFORMS.md](docs/PLATFORMS.md).
 
 ### Known limitations
 
-- On HiDPI/Retina screens the window renders at 1x and is scaled.
-- Frames are paced by sleeping, not vsync; very fast motion may show slight judder.
-- The CPU renderer snaps circles to whole pixels (≤ 0.5 px) and draws rotated
-  rectangles without antialiasing.
-- `pygame-ce`, used internally, conflicts with the original `pygame` package in
-  the same environment. Use a virtual environment.
-- Verified on macOS (Apple silicon). Linux and Windows are covered by the CI
-  configuration but not yet verified on hardware.
+- The CPU renderer cannot guarantee vsync; with `vsync=True` it caps the frame
+  rate at the display's refresh rate by sleeping instead.
+- A vsynced GPU window waits for the display. While the display is asleep or
+  locked it does not advance (use `vsync=False`, or `run_headless`, for
+  unattended runs).
+- The CPU renderer draws rotated rectangles and very large circles without
+  antialiasing, and snaps ordinary circles to whole pixels (at most 0.5 px).
+- One window per process in 0.x; a second one raises `pk.LifecycleError`.
 - `play_kit.testing` is provisional and may change before 1.0.
+
+### Troubleshooting: "found upstream pygame instead of pygame-ce"
+
+Upstream `pygame` and `pygame-ce` both install a package named `pygame`, and pip
+lets both be installed, so whichever was installed last wins. Play-Kit needs
+pygame-ce and says so when it finds the wrong one. Repair it with:
+
+```
+python -m pip uninstall -y pygame pygame-ce
+python -m pip install pygame-ce
+```
+
+Use a virtual environment for Play-Kit projects so this cannot happen to other
+programs.
 
 ## Documentation
 
@@ -84,6 +116,8 @@ window options (resizable, fullscreen, HiDPI, vsync). See the
 - [Rendering design](docs/RENDERING_DESIGN.md): the GPU and CPU renderers
 - [Performance](docs/PERFORMANCE.md): measured benchmarks and guidelines
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Platform support](docs/PLATFORMS.md): what is verified, and what is not
+- [Changelog](CHANGELOG.md) and the [Phase 2.6 report](docs/PHASE_2_6_REPORT.md)
 - Phase 2.5 audit: [report](docs/AUDIT_REPORT.md),
   [performance baseline](docs/PERFORMANCE_BASELINE.md),
   [backend compatibility](docs/BACKEND_COMPATIBILITY.md),
@@ -95,7 +129,8 @@ window options (resizable, fullscreen, HiDPI, vsync). See the
 ```
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                  # GPU tests skip when no OpenGL is available
+pytest                                  # GPU and window tests skip, and are reported, when unavailable
+pytest --require=gpu,window             # ...or fail instead, to prove they ran
 ruff check . && ruff format --check . && mypy
 python benchmarks/bench_shapes.py       # renderer benchmark
 python benchmarks/window_smoke.py gpu   # opens a real window for ~2 seconds

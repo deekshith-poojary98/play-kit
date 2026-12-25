@@ -25,8 +25,9 @@ Workload equivalence: both renderers receive byte-identical draw lists; the
 benchmark hashes every frame's list and verifies this. Draw calls per frame
 are counted on the GPU renderer.
 
-Windowed runs are uncapped (no frame limiter). Whether the driver waits for
-vsync inside present is reported, not assumed: look at the present column.
+Windowed runs are uncapped by default: no frame limiter and vsync off (--vsync turns
+it on). Whether the driver waits inside present is reported, not assumed: look at
+the present column.
 """
 
 from __future__ import annotations
@@ -75,9 +76,13 @@ def pct(values: list[float], p: float) -> float:
     return ordered[min(len(ordered) - 1, round(p / 100 * (len(ordered) - 1)))]
 
 
-def run(backend: str, count: int, frames: int, windowed: bool, warmup: int = 20) -> dict[str, Any]:
+def run(
+    backend: str, count: int, frames: int, windowed: bool, vsync: bool = False, warmup: int = 20
+) -> dict[str, Any]:
     if windowed:
-        window, renderer, info = open_window(WIDTH, HEIGHT, f"bench {backend} {count}", backend)
+        window, renderer, info = open_window(
+            WIDTH, HEIGHT, f"bench {backend} {count}", backend, vsync=vsync
+        )
     else:
         window = None
         renderer, info = open_offscreen(WIDTH, HEIGHT, backend)
@@ -94,7 +99,10 @@ def run(backend: str, count: int, frames: int, windowed: bool, warmup: int = 20)
 
     objects = make_objects(count)
     scene = pk.Scene(*objects)
-    draw_list = DrawList()
+    try:
+        draw_list = DrawList(viewport=(WIDTH, HEIGHT))
+    except TypeError:  # versions before the viewport existed
+        draw_list = DrawList()
     digest = hashlib.sha256()
     samples: dict[str, list[float]] = {p: [] for p in PHASES}
     now = time.perf_counter
@@ -204,9 +212,14 @@ def main() -> None:
     parser.add_argument("--counts", default="0,100,1000,5000,10000")
     parser.add_argument("--backends", default="gpu,cpu")
     parser.add_argument("--window", action="store_true", help="render into a real window")
+    parser.add_argument("--vsync", action="store_true", help="with --window: present with vsync")
     args = parser.parse_args()
     counts = [int(c) for c in args.counts.split(",")]
-    target = "real window, uncapped" if args.window else "offscreen"
+    target = (
+        ("real window, vsync on" if args.vsync else "real window, uncapped")
+        if args.window
+        else "offscreen"
+    )
 
     print(f"Python {sys.version.split()[0]} on {platform.platform()}; {WIDTH}x{HEIGHT} {target}")
     print(f"{args.frames} timed frames after 20 warm-up frames; cells are median / p95 / p99 ms\n")
@@ -220,7 +233,7 @@ def main() -> None:
     devices = {}
     for backend in args.backends.split(","):
         for count in counts:
-            r = run(backend, count, args.frames, args.window)
+            r = run(backend, count, args.frames, args.window, args.vsync)
             devices[backend] = f"{r['info'].device} ({r['info'].reason})"
             digests.setdefault(count, set()).add(r["digest"])
             s = r["samples"]

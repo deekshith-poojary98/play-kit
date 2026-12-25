@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import os
-
-os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-import pygame
-
-from ..errors import BackendError
+from .._pygame import pygame
+from ..errors import BackendError, LifecycleError
 from ..events import (
     CloseRequested,
     Event,
@@ -19,6 +15,7 @@ from ..events import (
     MouseUp,
 )
 from ..input import KEY_NAMES
+from . import _sdl_native
 
 _SPECIAL_KEYS = {
     "space": pygame.K_SPACE, "enter": pygame.K_RETURN, "escape": pygame.K_ESCAPE,
@@ -55,12 +52,48 @@ KEY_MAP = _build_key_map()
 _MOUSE_BUTTONS = {1: "left", 2: "middle", 3: "right"}
 
 
-class SDLWindow:
-    """A native window. With ``opengl=True`` it carries an OpenGL 3.3 core context."""
+_active: SDLWindow | None = None
+"""The one open window of this process (see `ensure_available`)."""
 
-    def __init__(self, width: int, height: int, title: str, *, opengl: bool) -> None:
+
+def ensure_available() -> None:
+    """Raise `LifecycleError` unless a new window may be opened.
+
+    One window per process: SDL's OpenGL context state and the event queue are
+    process-wide, so a second window would silently share input with the first.
+    Everything above this layer (`Window`, `DisplayInfo`) already handles a
+    window as an object, so lifting this restriction later is a platform change.
+    """
+    if _active is not None:
+        raise LifecycleError(
+            f"Play-Kit supports one window at a time, and the window {_active.title!r} is "
+            "still open. Stop that application first (app.stop() or close its window); "
+            "to run several scenes, switch app.scene instead."
+        )
+
+
+class SDLWindow:
+    """A native window. With ``opengl=True`` it carries an OpenGL 3.3 core context.
+
+    HiDPI aware: the window is ``width`` x ``height`` *logical* pixels, but its
+    drawable area may be larger (``pixel_size``); ``pixel_scale`` is the ratio.
+    """
+
+    def __init__(
+        self, width: int, height: int, title: str, *, opengl: bool, vsync: bool = False
+    ) -> None:
+        ensure_available()
+        global _active
+        self.title = title
+        self.vsync = False
+        """True only when the driver confirmed that presenting waits for the display."""
+        self.refresh_rate: float | None = None
+        self.pixel_size = (width, height)
+        self._size = (width, height)
+        self._open = False
+        self._surface: pygame.Surface | None = None
+        self._window: pygame.Window | None = None
         pygame.display.init()
-        flags = 0
         if opengl:
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 3)
@@ -70,19 +103,47 @@ class SDLWindow:
             pygame.display.gl_set_attribute(
                 pygame.GL_CONTEXT_FLAGS, pygame.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG
             )
-            flags = pygame.OPENGL | pygame.DOUBLEBUF
         try:
-            self._surface = pygame.display.set_mode((width, height), flags)
-        except pygame.error as exc:
-            pygame.display.quit()
+            self._window = pygame.Window(title, (width, height), opengl=opengl, allow_high_dpi=True)
+            if not opengl:
+                self._surface = self._window.get_surface()
+                self.pixel_size = self._surface.get_size()
+            self._configure_display(vsync=vsync, opengl=opengl)
+        except Exception as exc:
+            self._destroy()
             kind = "an OpenGL 3.3" if opengl else "a"
             raise BackendError(f"Could not open {kind} window: {exc}") from exc
-        pygame.display.set_caption(title)
         self._open = True
+        _active = self
+
+    def _configure_display(self, *, vsync: bool, opengl: bool) -> None:
+        assert self._window is not None
+        native = _sdl_native.load(self._window.id)
+        if native is not None:
+            self.refresh_rate = native.refresh_rate(self._window.id)
+        if self.refresh_rate is None:
+            rates = pygame.display.get_desktop_refresh_rates()
+            self.refresh_rate = float(rates[0]) if rates and rates[0] > 0 else None
+        if opengl:
+            # Without the native hook the swap interval stays at the driver's default,
+            # which is no promise either way, so vsync is then reported as off.
+            wanted = 1 if vsync else 0
+            confirmed = native.set_swap_interval(wanted) if native is not None else None
+            self.vsync = vsync and confirmed == 1
+
+    @property
+    def pixel_scale(self) -> float:
+        """Drawable pixels per logical pixel: 2.0 on a typical Retina or 200% display."""
+        return self.pixel_size[0] / self._size[0]
+
+    def adopt_pixel_size(self, size: tuple[int, int]) -> None:
+        """Record the drawable size reported by the OpenGL context."""
+        self.pixel_size = size
 
     @property
     def surface(self) -> pygame.Surface:
-        """The window's pixel surface (only meaningful without OpenGL)."""
+        """The window's pixel surface (software windows only), in physical pixels."""
+        assert self._surface is not None, "an OpenGL window has no software surface"
         return self._surface
 
     def poll_events(self) -> list[Event]:
@@ -94,20 +155,35 @@ class SDLWindow:
         return events
 
     def set_title(self, title: str) -> None:
-        pygame.display.set_caption(title)
+        self.title = title
+        if self._window is not None:
+            self._window.title = title
 
     def present(self) -> None:
-        pygame.display.flip()
+        assert self._window is not None
+        self._window.flip()
 
     def close(self) -> None:
-        if self._open:
-            self._open = False
+        global _active
+        if not self._open:
+            return
+        self._open = False
+        if _active is self:
+            _active = None
+        self._destroy()
+
+    def _destroy(self) -> None:
+        window, self._window, self._surface = self._window, None, None
+        try:
+            if window is not None:
+                window.destroy()
+        finally:
             pygame.display.quit()
 
 
 def _translate(event: pygame.event.Event) -> Event | None:
     kind = event.type
-    if kind == pygame.QUIT:
+    if kind == pygame.QUIT or kind == pygame.WINDOWCLOSE:
         return CloseRequested()
     if kind == pygame.KEYDOWN or kind == pygame.KEYUP:
         name = KEY_MAP.get(event.key)

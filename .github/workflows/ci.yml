@@ -1,38 +1,163 @@
 name: CI
 
+# What each job verifies (and what it does not):
+#
+#   quality      style, types
+#   headless     logic and the CPU renderer, on 3 operating systems x 4 Pythons. No GPU, no window.
+#   gpu-software the GPU renderer against Mesa llvmpipe (a SOFTWARE rasterizer) on Linux.
+#                Proves the OpenGL code path works; says nothing about real graphics hardware.
+#   minimum-deps the whole suite with the lowest pygame-ce and moderngl that pyproject.toml allows.
+#   integration  real native windows (and a GPU, where the runner has one) on each OS.
+#                Hardware GPUs are not available on GitHub-hosted runners: see
+#                hardware-validation.yml, which runs on self-hosted GPU machines.
+#
+# A job that claims a capability passes --require=<capability>, so it fails rather than
+# skipping if the capability is missing. Every job prints a table of what ran and what
+# was skipped into its step summary, and a warning annotation for every kind of test
+# that was skipped entirely.
+#
+# gpu-software and integration run the oldest and newest supported Python; the native
+# wheels (pygame-ce, moderngl) differ per Python version, the window and GL code does not.
+#
+# Every job has a timeout: a buffer swap that waits for a display that never refreshes
+# blocks forever, and the test suite's own watchdog only covers window tests.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # bash on every OS, Windows included: `bash -eo pipefail`, so neither a failing
+    # command in a pipe nor PowerShell's exit-code handling can hide a failure.
+    shell: bash
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
-      - run: ruff check src tests examples benchmarks
-      - run: ruff format --check src tests examples benchmarks
+      - run: ruff check src tests examples benchmarks scripts
+      - run: ruff format --check src tests examples benchmarks scripts
       - run: mypy
 
-  test:
-    # Tests never open a window. GPU tests run where an OpenGL 3.3 context can be
-    # created and skip themselves elsewhere. Which runners provide one has not
-    # been verified yet (docs/BACKEND_COMPATIBILITY.md, risk R-1).
+  headless:
+    name: headless (${{ matrix.os }}, py${{ matrix.python-version }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PLAY_KIT_TEST_REPORT: report.json
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
-      - run: python benchmarks/probe_capabilities.py
-      - run: pytest
+      - run: pytest -m "not gpu and not window"
+      - name: Summary
+        if: always()
+        run: |
+          python scripts/ci_summary.py report.json "Headless and CPU: ${{ matrix.os }}, Python ${{ matrix.python-version }}" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci_summary.py --annotations report.json
+
+  gpu-software:
+    name: gpu on Mesa software rasterizer (ubuntu, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAY_KIT_TEST_REPORT: report.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 libgl1 xvfb
+      - run: pip install -e ".[dev]"
+      - run: xvfb-run -a python benchmarks/probe_capabilities.py
+      - run: xvfb-run -a pytest -m gpu --require=gpu
+      - name: Summary
+        if: always()
+        run: |
+          python scripts/ci_summary.py report.json "GPU renderer on Mesa llvmpipe (software, not hardware), Python ${{ matrix.python-version }}" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci_summary.py --annotations report.json
+
+  minimum-deps:
+    name: lowest declared dependencies (ubuntu, py3.10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAY_KIT_TEST_REPORT: report.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 libgl1 xvfb
+      # Keep these pins equal to the lower bounds in pyproject.toml.
+      - run: pip install -e ".[dev]" "pygame-ce==2.5.2" "moderngl==5.10.0"
+      - run: xvfb-run -a pytest --require=gpu,window
+      - name: Summary
+        if: always()
+        run: |
+          python scripts/ci_summary.py report.json "Lowest declared dependencies: pygame-ce 2.5.2, moderngl 5.10.0, Python 3.10" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci_summary.py --annotations report.json
+
+  integration:
+    name: real window (${{ matrix.os }}, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.13"]
+        include:
+          - os: ubuntu-latest
+            launcher: xvfb-run -a
+            require: gpu,window
+          # macOS and Windows hosted runners do not promise an OpenGL 3.3 context, so the GPU is
+          # reported (summary and a warning annotation) but not required there. The window is.
+          - os: macos-latest
+            launcher: ""
+            require: window
+          - os: windows-latest
+            launcher: ""
+            require: window
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PLAY_KIT_TEST_REPORT: report.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dri libegl1 libgl1 xvfb
+      - run: pip install -e ".[dev]"
+      - run: ${{ matrix.launcher }} python benchmarks/probe_capabilities.py
+      - run: ${{ matrix.launcher }} pytest -m "window or gpu" --require=${{ matrix.require }}
+      - name: Summary
+        if: always()
+        run: |
+          python scripts/ci_summary.py report.json "Window and GPU: ${{ matrix.os }}, Python ${{ matrix.python-version }}" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci_summary.py --annotations report.json

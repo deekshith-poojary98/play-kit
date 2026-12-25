@@ -62,7 +62,10 @@ def run(backend: str, count: int, mode: str, frames: int, warmup: int = 10) -> d
     finish = getattr(renderer, "finish", lambda: None)
     objects = make_objects(count)
     scene = pk.Scene(*objects)
-    draw_list = DrawList()
+    try:
+        draw_list = DrawList(viewport=(WIDTH, HEIGHT))
+    except TypeError:  # versions before the viewport existed
+        draw_list = DrawList()
     canvas = Canvas(draw_list, WIDTH, HEIGHT)
 
     def frame() -> tuple[float, float, float]:

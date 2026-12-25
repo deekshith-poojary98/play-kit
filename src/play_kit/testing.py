@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from numbers import Real
 
 from .app import Application
 from .color import Color
@@ -40,7 +41,10 @@ __all__ = [
 
 @dataclass(frozen=True)
 class HeadlessResult:
-    """What a headless run produced: frame count, renderer, and the final image."""
+    """What a headless run produced: frame count, renderer, and the final image.
+
+    The image is in physical pixels (``pixel_scale`` per logical pixel).
+    """
 
     frames: int
     backend: BackendInfo
@@ -48,6 +52,9 @@ class HeadlessResult:
     height: int
     pixels: bytes
     """The last rendered frame as RGBA bytes, top row first."""
+    pixel_scale: float = 1.0
+    """Physical pixels per logical pixel. ``width``, ``height`` and `pixel` use physical
+    pixels, so with ``pixel_scale=2`` a shape at logical (10, 10) is around pixel (20, 20)."""
 
     def pixel(self, x: int, y: int) -> Color:
         """The color of one pixel of the last rendered frame."""
@@ -65,21 +72,32 @@ def run_headless(
     dt: float = 1 / 60,
     backend: BackendPreference = "cpu",
     events: Mapping[int, Sequence[Event]] | None = None,
+    pixel_scale: float = 1.0,
 ) -> HeadlessResult:
     """Run ``app`` for ``frames`` frames of ``dt`` seconds each, without opening a window.
 
     ``events`` maps a frame number (0 is the first) to input events delivered at
     the start of that frame. ``on_start`` and ``on_stop`` run as usual.
+    ``pixel_scale`` simulates a HiDPI display: the image has that many pixels per
+    logical pixel (``app.display`` then reports it, and drawing code is unchanged).
     """
     if isinstance(frames, bool) or not isinstance(frames, int) or frames < 1:
         raise ValueError(f"frames must be a whole number of at least 1, got {frames!r}.")
     if dt <= 0:
         raise ValueError(f"dt must be a positive number of seconds, got {dt!r}.")
-    renderer, info = open_offscreen(app.width, app.height, backend)
+    if (
+        isinstance(pixel_scale, bool)
+        or not isinstance(pixel_scale, Real)
+        or not 0.5 <= pixel_scale <= 8
+    ):
+        raise ValueError(f"pixel_scale must be a number from 0.5 to 8, got {pixel_scale!r}.")
+    pixel_scale = float(pixel_scale)
+    width, height = round(app.width * pixel_scale), round(app.height * pixel_scale)
+    renderer, info = open_offscreen(app.width, app.height, backend, scale=pixel_scale)
     capture = _CapturingRenderer(renderer)
-    window = _ScriptedWindow(frames, events or {})
+    window = _ScriptedWindow(frames, events or {}, (width, height), pixel_scale)
     app._run(window, capture, info, FixedClock(dt))
-    return HeadlessResult(window.presented, info, app.width, app.height, capture.pixels)
+    return HeadlessResult(window.presented, info, width, height, capture.pixels, pixel_scale)
 
 
 def key_down(key: str) -> Event:
@@ -106,9 +124,20 @@ def mouse_up(x: float, y: float, button: str = "left") -> Event:
 class _ScriptedWindow:
     """Stands in for a window: replays scripted events and closes after N frames."""
 
-    def __init__(self, frames: int, events: Mapping[int, Sequence[Event]]) -> None:
+    vsync = False
+    refresh_rate: float | None = None
+
+    def __init__(
+        self,
+        frames: int,
+        events: Mapping[int, Sequence[Event]],
+        pixel_size: tuple[int, int],
+        pixel_scale: float,
+    ) -> None:
         self._frames = frames
         self._events = events
+        self.pixel_size = pixel_size
+        self.pixel_scale = pixel_scale
         self.presented = 0
 
     def poll_events(self) -> list[Event]:

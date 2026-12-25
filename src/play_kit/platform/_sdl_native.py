@@ -1,0 +1,172 @@
+"""The few SDL2 calls pygame-ce does not expose, made on the SDL library it already loaded.
+
+``pygame.Window`` offers HiDPI but no swap interval (vsync) and no per-window
+refresh rate. SDL has both. pygame-ce ships its own SDL2 library; to change
+*that* library's OpenGL context we must call into the same loaded instance, so
+the library is found among the modules already mapped into this process rather
+than loaded again by name (which could pick a different copy, or none).
+
+Everything here is best-effort: any failure yields ``None``, and callers report
+vsync as unavailable instead of claiming it. Found modules are verified by asking
+them about the real window (`SDL_GetWindowFromID`).
+
+Windows is implemented from the documented Win32 API but has not been tested.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import sys
+from collections.abc import Iterable
+from typing import Any
+
+# "libSDL2-2.0.0.dylib", "libSDL2-2.0.so.0", "SDL2.dll", "SDL2-<hash>.dll" -- but not
+# "libSDL2_image", "libSDL2_ttf", "SDL2_mixer.dll"...
+_SDL_NAME = re.compile(r"^(?:lib)?SDL2(?![_a-zA-Z])", re.IGNORECASE)
+
+
+def is_sdl_library(path: str) -> bool:
+    """True when ``path`` looks like the SDL2 core library (not SDL2_image and friends)."""
+    return _SDL_NAME.match(os.path.basename(path)) is not None
+
+
+def sdl_paths(candidates: Iterable[str]) -> list[str]:
+    """The distinct SDL2 core libraries among ``candidates``, in order."""
+    found: list[str] = []
+    for path in candidates:
+        if is_sdl_library(path) and path not in found:
+            found.append(path)
+    return found
+
+
+def parse_proc_maps(text: str) -> list[str]:
+    """File paths mapped into a process, from the text of ``/proc/<pid>/maps``."""
+    paths = []
+    for line in text.splitlines():
+        parts = line.split(None, 5)
+        if len(parts) == 6 and parts[5].startswith("/"):
+            paths.append(parts[5].removesuffix(" (deleted)"))
+    return paths
+
+
+def _loaded_libraries() -> list[str]:
+    """Paths of the libraries currently loaded into this process."""
+    if sys.platform == "darwin":
+        libc = ctypes.CDLL(None)
+        libc._dyld_image_count.restype = ctypes.c_uint32
+        libc._dyld_get_image_name.restype = ctypes.c_char_p
+        libc._dyld_get_image_name.argtypes = [ctypes.c_uint32]
+        names = (libc._dyld_get_image_name(i) for i in range(libc._dyld_image_count()))
+        return [name.decode() for name in names if name]
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/maps", encoding="utf-8", errors="replace") as maps:
+            return parse_proc_maps(maps.read())
+    if sys.platform == "win32":
+        return _windows_modules()
+    return []
+
+
+def _windows_modules() -> list[str]:  # pragma: no cover - needs Windows
+    if sys.platform != "win32":
+        return []
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.EnumProcessModules.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.HMODULE),
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    psapi.GetModuleFileNameExW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.HMODULE,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    process = kernel32.GetCurrentProcess()
+    needed = wintypes.DWORD()
+    count = 1024
+    modules = (wintypes.HMODULE * count)()
+    if not psapi.EnumProcessModules(process, modules, ctypes.sizeof(modules), ctypes.byref(needed)):
+        return []
+    paths = []
+    buffer = ctypes.create_unicode_buffer(1024)
+    for i in range(min(needed.value // ctypes.sizeof(wintypes.HMODULE), count)):
+        if psapi.GetModuleFileNameExW(process, modules[i], buffer, len(buffer)):
+            paths.append(buffer.value)
+    return paths
+
+
+class _DisplayMode(ctypes.Structure):
+    _fields_ = [
+        ("format", ctypes.c_uint32),
+        ("w", ctypes.c_int),
+        ("h", ctypes.c_int),
+        ("refresh_rate", ctypes.c_int),
+        ("driverdata", ctypes.c_void_p),
+    ]
+
+
+class NativeSDL:
+    """Handles to the SDL calls Play-Kit needs, on a verified library instance."""
+
+    def __init__(self, library: Any, path: str) -> None:
+        self.path = path
+        self._lib = library
+        lib = library
+        lib.SDL_GL_SetSwapInterval.argtypes = [ctypes.c_int]
+        lib.SDL_GL_SetSwapInterval.restype = ctypes.c_int
+        lib.SDL_GL_GetSwapInterval.restype = ctypes.c_int
+        lib.SDL_GetWindowFromID.argtypes = [ctypes.c_uint32]
+        lib.SDL_GetWindowFromID.restype = ctypes.c_void_p
+        lib.SDL_GetWindowDisplayIndex.argtypes = [ctypes.c_void_p]
+        lib.SDL_GetWindowDisplayIndex.restype = ctypes.c_int
+        lib.SDL_GetCurrentDisplayMode.argtypes = [ctypes.c_int, ctypes.POINTER(_DisplayMode)]
+        lib.SDL_GetCurrentDisplayMode.restype = ctypes.c_int
+
+    def owns_window(self, window_id: int) -> bool:
+        """True when this SDL instance created the window with this id."""
+        return bool(self._lib.SDL_GetWindowFromID(window_id))
+
+    def set_swap_interval(self, interval: int) -> int | None:
+        """Set the swap interval of the current OpenGL context; return what SDL reports after.
+
+        None means the driver refused (or the call failed).
+        """
+        if self._lib.SDL_GL_SetSwapInterval(interval) != 0:
+            return None
+        return int(self._lib.SDL_GL_GetSwapInterval())
+
+    def refresh_rate(self, window_id: int) -> float | None:
+        """The refresh rate (Hz) of the display the window is on, or None if unknown."""
+        window = self._lib.SDL_GetWindowFromID(window_id)
+        if not window:
+            return None
+        index = self._lib.SDL_GetWindowDisplayIndex(window)
+        if index < 0:
+            return None
+        mode = _DisplayMode()
+        if self._lib.SDL_GetCurrentDisplayMode(index, ctypes.byref(mode)) != 0:
+            return None
+        return float(mode.refresh_rate) if mode.refresh_rate > 0 else None
+
+
+def load(window_id: int) -> NativeSDL | None:
+    """The SDL library that owns window ``window_id``, or None if it cannot be found."""
+    try:
+        paths = sdl_paths(_loaded_libraries())
+    except Exception:
+        return None
+    for path in paths:
+        try:
+            native = NativeSDL(ctypes.CDLL(path), path)
+            if native.owns_window(window_id):
+                return native
+        except Exception:
+            continue
+    return None

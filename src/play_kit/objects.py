@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from numbers import Real
+from numbers import Integral, Real
 
 from .color import Color, ColorLike
 from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList
@@ -20,11 +20,52 @@ from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList
 DEFAULT_FILL = "white"
 DEFAULT_OUTLINE_WIDTH = 2.0
 
+_EXACT_INT = 2**53
+
 
 def _number(name: str, value: object) -> float:
+    """``value`` as a finite float, or a TypeError/ValueError naming ``name``.
+
+    The two exact-type checks are the hot path (every ``obj.x = ...`` goes through
+    here); everything else takes the slower general route.
+    """
+    if type(value) is float:
+        if value - value == 0.0:  # false for nan and +-inf
+            return value
+    elif type(value) is int and -_EXACT_INT <= value <= _EXACT_INT:
+        return float(value)
+    return _general_number(name, value)
+
+
+def _general_number(name: str, value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise TypeError(f"{name} must be a number, got {value!r}.")
-    return float(value)
+        raise TypeError(f"{name} must be a number, got {_shown(value)}.")
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be a finite number, got {_shown(value)}.")
+    return number
+
+
+def _shown(value: object) -> str:
+    text = repr(value)
+    return text if len(text) <= 60 else f"{text[:40]}... ({type(value).__name__})"
+
+
+def _layer(value: object) -> int:
+    if type(value) is int:
+        return value
+    if isinstance(value, bool) or not isinstance(value, Integral):
+        raise TypeError(f"layer must be a whole number, got {value!r}.")
+    return int(value)
+
+
+def _flag(name: str, value: object) -> bool:
+    if value is True or value is False:
+        return value
+    raise TypeError(f"{name} must be True or False, got {value!r}.")
 
 
 def _size(name: str, value: object) -> float:
@@ -41,7 +82,7 @@ def _optional_color(value: ColorLike | None) -> Color | None:
 class Visual(ABC):
     """Base class for everything Play-Kit can put on screen."""
 
-    __slots__ = ("_opacity", "layer", "rotation", "visible", "x", "y")
+    __slots__ = ("_layer", "_opacity", "_rotation", "_visible", "_x", "_y")
 
     def __init__(
         self,
@@ -53,15 +94,63 @@ class Visual(ABC):
         visible: bool = True,
         layer: int = 0,
     ) -> None:
-        self.x: float = _number("x", x)
-        self.y: float = _number("y", y)
-        self.rotation: float = _number("rotation", rotation)
-        """Degrees, clockwise, around the center."""
+        self._x = _number("x", x)
+        self._y = _number("y", y)
+        self._rotation = _number("rotation", rotation)
         self.opacity = opacity
-        self.visible: bool = visible
+        self._visible = _flag("visible", visible)
+        self._layer = _layer(layer)
+
+    @property
+    def x(self) -> float:
+        """Horizontal position of the center, in pixels from the left edge."""
+        return self._x
+
+    @x.setter
+    def x(self, value: float) -> None:
+        if type(value) is float and value - value == 0.0:
+            self._x = value
+        else:
+            self._x = _number("x", value)
+
+    @property
+    def y(self) -> float:
+        """Vertical position of the center, in pixels from the top edge."""
+        return self._y
+
+    @y.setter
+    def y(self, value: float) -> None:
+        if type(value) is float and value - value == 0.0:
+            self._y = value
+        else:
+            self._y = _number("y", value)
+
+    @property
+    def rotation(self) -> float:
+        """Degrees, clockwise, around the center."""
+        return self._rotation
+
+    @rotation.setter
+    def rotation(self, value: float) -> None:
+        self._rotation = _number("rotation", value)
+
+    @property
+    def visible(self) -> bool:
         """Invisible objects are skipped when drawing but stay in their scene."""
-        self.layer: int = layer
+        return self._visible
+
+    @visible.setter
+    def visible(self, value: bool) -> None:
+        self._visible = _flag("visible", value)
+
+    @property
+    def layer(self) -> int:
         """Higher layers are drawn on top; equal layers keep the order they were added in."""
+        return self._layer
+
+    @layer.setter
+    def layer(self, value: int) -> None:
+        self._layer = _layer(value)
 
     # Size, defined by each shape ------------------------------------------------
 
@@ -90,13 +179,31 @@ class Visual(ABC):
 
     @position.setter
     def position(self, value: tuple[float, float]) -> None:
-        x, y = value
-        self.x, self.y = _number("x", x), _number("y", y)
+        try:
+            x, y = value
+        except (TypeError, ValueError):
+            raise TypeError(f"position must be an (x, y) pair, got {_shown(value)}.") from None
+        self._x, self._y = _number("x", x), _number("y", y)
 
     def move(self, dx: float, dy: float) -> None:
         """Shift the object by ``dx`` pixels right and ``dy`` pixels down."""
-        self.x += dx
-        self.y += dy
+        # Exact float/int checks keep the per-frame call cheap; anything else, and
+        # every non-finite result, goes through _number for a precise message.
+        if type(dx) is not float and type(dx) is not int:
+            dx = _number("dx", dx)
+        if type(dy) is not float and type(dy) is not int:
+            dy = _number("dy", dy)
+        try:
+            x = self._x + dx
+            y = self._y + dy
+        except OverflowError:
+            x = y = math.inf
+        if x - x != 0.0 or y - y != 0.0:
+            _number("dx", dx)
+            _number("dy", dy)
+            raise ValueError(f"move({dx!r}, {dy!r}) would move the object off to infinity.")
+        self._x = x
+        self._y = y
 
     @property
     def left(self) -> float:
@@ -105,7 +212,7 @@ class Visual(ABC):
 
     @left.setter
     def left(self, value: float) -> None:
-        self.x = value + self.width / 2
+        self.x = _number("left", value) + self.width / 2
 
     @property
     def right(self) -> float:
@@ -113,7 +220,7 @@ class Visual(ABC):
 
     @right.setter
     def right(self, value: float) -> None:
-        self.x = value - self.width / 2
+        self.x = _number("right", value) - self.width / 2
 
     @property
     def top(self) -> float:
@@ -121,7 +228,7 @@ class Visual(ABC):
 
     @top.setter
     def top(self, value: float) -> None:
-        self.y = value + self.height / 2
+        self.y = _number("top", value) + self.height / 2
 
     @property
     def bottom(self) -> float:
@@ -129,7 +236,7 @@ class Visual(ABC):
 
     @bottom.setter
     def bottom(self, value: float) -> None:
-        self.y = value - self.height / 2
+        self.y = _number("bottom", value) - self.height / 2
 
     # Appearance -----------------------------------------------------------------
 
@@ -147,10 +254,10 @@ class Visual(ABC):
 
     def _local_point(self, x: float, y: float) -> tuple[float, float]:
         """A canvas point expressed relative to the center, with rotation undone."""
-        dx, dy = x - self.x, y - self.y
-        if not self.rotation:
+        dx, dy = x - self._x, y - self._y
+        if not self._rotation:
             return dx, dy
-        angle = math.radians(self.rotation)
+        angle = math.radians(self._rotation)
         c, s = math.cos(angle), math.sin(angle)
         return dx * c + dy * s, -dx * s + dy * c
 
@@ -262,12 +369,12 @@ class Circle(Shape):
         self.radius = _size("height", value) / 2
 
     def contains(self, x: float, y: float) -> bool:
-        return (x - self.x) ** 2 + (y - self.y) ** 2 <= self._radius**2
+        return (x - self._x) ** 2 + (y - self._y) ** 2 <= self._radius**2
 
     def _emit(self, draw_list: DrawList) -> None:
         r = self._radius
         draw_list.add_shape(
-            KIND_CIRCLE, self.x, self.y, r, r, self.rotation,
+            KIND_CIRCLE, self._x, self._y, r, r, self._rotation,
             self._fill, self._outline, self._outline_width, self._opacity,
         )  # fmt: skip
 
@@ -324,7 +431,7 @@ class Rectangle(Shape):
 
     def _emit(self, draw_list: DrawList) -> None:
         draw_list.add_shape(
-            KIND_RECTANGLE, self.x, self.y, self._width / 2, self._height / 2, self.rotation,
+            KIND_RECTANGLE, self._x, self._y, self._width / 2, self._height / 2, self._rotation,
             self._fill, self._outline, self._outline_width, self._opacity,
         )  # fmt: skip
 

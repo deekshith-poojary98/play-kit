@@ -14,6 +14,17 @@ from ..events import Event
 class Window(Protocol):
     """An OS window (or a stand-in for one) that renderers present into."""
 
+    vsync: bool
+    """True only when presenting a frame is known to wait for the display."""
+    refresh_rate: float | None
+    """Refresh rate in Hz of the display showing the window, if known."""
+    pixel_size: tuple[int, int]
+    """Size of the drawable area in physical pixels."""
+
+    @property
+    def pixel_scale(self) -> float:
+        """Physical pixels per logical pixel (2.0 on a typical HiDPI display)."""
+
     def poll_events(self) -> list[Event]:
         """Return every input event received since the last call, oldest first."""
 

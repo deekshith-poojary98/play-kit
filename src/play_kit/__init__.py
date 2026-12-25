@@ -14,6 +14,7 @@ app.start()
 from .app import Application, create_app
 from .canvas import Canvas
 from .color import Color, ColorLike
+from .display import DisplayInfo
 from .errors import (
     BackendError,
     BackendFallbackWarning,
@@ -40,6 +41,7 @@ __all__ = [
     "Color",
     "ColorError",
     "ColorLike",
+    "DisplayInfo",
     "Frame",
     "InputError",
     "Keyboard",

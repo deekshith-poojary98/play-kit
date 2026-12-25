@@ -11,7 +11,7 @@ from .rendering.drawlist import DrawList
 
 V = TypeVar("V", bound=Visual)
 
-_by_layer = attrgetter("layer")
+_by_layer = attrgetter("_layer")
 
 
 class Scene:
@@ -58,7 +58,7 @@ class Scene:
 
     def _emit(self, draw_list: DrawList) -> None:
         for obj in sorted(self._objects, key=_by_layer):
-            if obj.visible:
+            if obj._visible:
                 obj._emit(draw_list)
 
     def __repr__(self) -> str:

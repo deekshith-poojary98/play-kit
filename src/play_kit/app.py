@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from .canvas import Canvas
 from .color import Color, ColorLike
+from .display import DisplayInfo
 from .errors import LifecycleError
 from .events import CloseRequested
 from .input import Keyboard, Mouse, apply_event
@@ -48,6 +49,7 @@ class Application:
         background: ColorLike = DEFAULT_BACKGROUND,
         fps: float | None = 60,
         backend: BackendPreference = "auto",
+        vsync: bool = True,
     ) -> None:
         for name, value in (("width", width), ("height", height)):
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
@@ -59,6 +61,7 @@ class Application:
         self._title = str(title)
         self.background = background
         self.fps = fps
+        self.vsync = vsync
         self._requested_backend = validate_preference(backend)
 
         self._scene = Scene()
@@ -67,12 +70,13 @@ class Application:
         self._hooks: dict[_HookName, list[Callable[[Any], object]]] = {
             name: [] for name in _HOOK_ARGUMENT
         }
-        self._draw_list = DrawList()
+        self._draw_list = DrawList(viewport=(width, height))
         self._canvas = Canvas(self._draw_list, width, height)
 
         self._window: Window | None = None
         self._renderer: RenderBackend | None = None
         self._backend_info: BackendInfo | None = None
+        self._display: DisplayInfo | None = None
         self._running = False
         self._stop_requested = False
         self._frame_number = 0
@@ -124,6 +128,21 @@ class Application:
             raise ValueError(f"fps must be a positive number or None, got {value!r}.")
         self._fps = value
 
+    @property
+    def vsync(self) -> bool:
+        """Whether to wait for the display's refresh when presenting (default True).
+
+        Read when the application starts; check ``app.display.vsync`` for what
+        the window really got.
+        """
+        return self._vsync
+
+    @vsync.setter
+    def vsync(self, value: bool) -> None:
+        if value is not True and value is not False:
+            raise TypeError(f"vsync must be True or False, got {value!r}.")
+        self._vsync = value
+
     # State ----------------------------------------------------------------------
 
     @property
@@ -149,6 +168,11 @@ class Application:
     def backend(self) -> BackendInfo | None:
         """Which renderer is (or was last) in use and why; None before the first start."""
         return self._backend_info
+
+    @property
+    def display(self) -> DisplayInfo | None:
+        """The window's real size, pixel scale and vsync state; None before the first start."""
+        return self._display
 
     @property
     def is_running(self) -> bool:
@@ -192,9 +216,22 @@ class Application:
 
         self._check_not_running()
         window, renderer, info = open_window(
-            self._width, self._height, self._title, self._requested_backend
+            self._width, self._height, self._title, self._requested_backend, vsync=self._vsync
         )
-        self._run(window, renderer, info, FrameClock(self._fps))
+        self._run(window, renderer, info, self._clock_for(window))
+
+    def _clock_for(self, window: Window) -> FrameClock:
+        """Pace frames by the display when vsync is real, otherwise by timing.
+
+        Without real vsync an unlimited ``fps`` would still honor ``vsync=True``
+        by being capped at the refresh rate (emulated), instead of spinning.
+        """
+        if window.vsync:
+            return FrameClock(self._fps, vsync_rate=window.refresh_rate)
+        fps = self._fps
+        if fps is None and self._vsync and window.refresh_rate:
+            fps = window.refresh_rate
+        return FrameClock(fps)
 
     def stop(self) -> None:
         """Finish the current frame, then shut down cleanly. Does nothing if not running."""
@@ -210,6 +247,13 @@ class Application:
         """The frame loop, independent of which window, renderer and clock are used."""
         self._check_not_running()
         self._window, self._renderer, self._backend_info = window, renderer, info
+        self._display = DisplayInfo(
+            size=(self._width, self._height),
+            pixel_size=window.pixel_size,
+            pixel_scale=window.pixel_scale,
+            vsync=window.vsync,
+            refresh_rate=window.refresh_rate,
+        )
         self._running = True
         self._stop_requested = False
         self._frame_number = 0
@@ -276,13 +320,22 @@ def create_app(
     background: ColorLike = DEFAULT_BACKGROUND,
     fps: float | None = 60,
     backend: BackendPreference = "auto",
+    vsync: bool = True,
 ) -> Application:
     """Create an application with a ``width`` x ``height`` pixel canvas.
 
     ``backend`` chooses the renderer: ``"auto"`` (the GPU when a hardware driver
     is available, otherwise the CPU, with a warning), ``"gpu"`` or ``"cpu"``.
+
+    ``vsync`` (default True) makes the GPU renderer present in step with the
+    display, which avoids tearing and wasted frames; ``fps`` still caps the
+    rate when it is lower than the display's. Pass ``vsync=False`` to present as
+    fast as possible. The CPU renderer cannot guarantee vsync: it paces by
+    timing instead. ``app.display`` reports what was really achieved.
     """
-    return Application(width, height, title, background=background, fps=fps, backend=backend)
+    return Application(
+        width, height, title, background=background, fps=fps, backend=backend, vsync=vsync
+    )
 
 
 def _adapt_callback(

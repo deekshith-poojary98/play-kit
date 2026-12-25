@@ -1,0 +1,60 @@
+name: Hardware validation
+
+# GitHub-hosted runners have no graphics hardware, so ordinary CI cannot verify that the
+# GPU renderer works on a real GPU, or that vsync and HiDPI behave on a real display.
+# This workflow runs the whole suite on machines that do. It is started by hand, and the
+# runners must be registered by the project (self-hosted), each with a label naming the
+# machine, for example: [self-hosted, macOS, gpu], [self-hosted, Windows, gpu].
+#
+# Everything is --require'd: a machine without a hardware GPU or a display fails the job
+# instead of quietly skipping. The machine's display must stay awake for the whole run:
+# a vsynced buffer swap blocks while it sleeps (docs/PLATFORMS.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      runners:
+        description: 'JSON list of runner label sets, e.g. [["self-hosted","macOS","gpu"],["self-hosted","Linux","gpu"]]'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # `bash -eo pipefail` on every OS, so the `| tee` below cannot hide a failure
+
+jobs:
+  validate:
+    name: ${{ join(matrix.runner, ' ') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.runners) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      PLAY_KIT_TEST_REPORT: report.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: python benchmarks/probe_capabilities.py
+      - run: pytest --require=gpu,window,hardware_gpu
+      - run: python benchmarks/bench_frame_phases.py --window | tee benchmark-frame-phases.txt
+      - name: Summary
+        if: always()
+        run: |
+          python scripts/ci_summary.py report.json "Hardware validation: ${{ join(matrix.runner, ' ') }}" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/ci_summary.py --annotations report.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hardware-validation-${{ strategy.job-index }}
+          path: |
+            report.json
+            benchmark-frame-phases.txt
+          if-no-files-found: warn

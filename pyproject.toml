@@ -16,15 +16,20 @@ classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
+    # Only macOS has been verified so far. Windows and Linux are added here once
+    # the CI jobs in .github/workflows/ci.yml pass on them (docs/PLATFORMS.md).
     "Operating System :: MacOS",
-    "Operating System :: Microsoft :: Windows",
-    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Games/Entertainment",
     "Topic :: Multimedia :: Graphics",
     "Typing :: Typed",
 ]
+# The lower bounds are tested: the "minimum-deps" CI job pins exactly these versions.
 dependencies = [
     # Window, input, and the CPU (software) rasterizer. LGPL-2.1, dynamically linked.
     "pygame-ce>=2.5.2",
@@ -35,21 +40,25 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 
-[project.urls]
-Documentation = "https://github.com/play-kit/play-kit/tree/main/docs"
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/play_kit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-markers = ["gpu: needs an OpenGL 3.3 context (skipped automatically when unavailable)"]
+markers = [
+    "gpu: needs an OpenGL 3.3 context, hardware or software (skipped, and reported, when unavailable)",
+    "hardware_gpu: needs an OpenGL 3.3 context on real graphics hardware, not a software rasterizer",
+    "window: opens a real native window (needs a display server)",
+]
 filterwarnings = ["error::play_kit.BackendFallbackWarning"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.format]
+exclude = ["*.md"]  # code samples in docs are aligned by hand
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT"]
