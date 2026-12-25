@@ -430,7 +430,12 @@ def test_missing_file_is_resource_error_and_file_not_found(tmp_path: Path) -> No
         pk.load_image(missing)
     assert isinstance(caught.value, FileNotFoundError)
     message = str(caught.value)
-    assert str(missing.resolve()) in message
+    resolved = str(missing.resolve())
+    assert resolved in message
+    # repr() doubles Windows backslashes; the message must keep the path unescaped.
+    escaped = resolved.replace("\\", "\\\\")
+    if escaped != resolved:
+        assert escaped not in message
     assert "player.png" in message
 
 

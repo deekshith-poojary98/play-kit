@@ -42,7 +42,7 @@ def load_image(path: str | os.PathLike[str], *, cache: bool = True) -> Image:
     except FileNotFoundError:
         raise _missing(path) from None
     except OSError as exc:
-        raise ResourceError(f"Could not read image {os.fspath(path)!r}: {exc}") from exc
+        raise ResourceError(f"Could not read image {os.fspath(path)}: {exc}") from exc
     if not cache:
         return Image._from_data(_decode(resolved))
     return _cache.get_or_create(key, lambda: Image._from_data(_decode(resolved)))
@@ -54,7 +54,7 @@ def _decode(path: Path) -> ImageData:
     except ValueError:
         raise
     except Exception as exc:
-        raise ResourceError(f"Could not load image {str(path)!r}: {exc}") from exc
+        raise ResourceError(f"Could not load image {path}: {exc}") from exc
 
 
 def _missing(path: str | os.PathLike[str]) -> _MissingResourceError:
@@ -67,7 +67,7 @@ def _missing(path: str | os.PathLike[str]) -> _MissingResourceError:
     with contextlib.suppress(OSError):
         names = [entry.name for entry in resolved.parent.iterdir() if entry.is_file()]
     hint = did_you_mean(resolved.name, names)
-    return _MissingResourceError(f"Could not find image {str(resolved)!r}.{hint}")
+    return _MissingResourceError(f"Could not find image {resolved}.{hint}")
 
 
 def _premultiply(pixels: bytes, width: int, height: int) -> bytes:
