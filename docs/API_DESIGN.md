@@ -66,7 +66,27 @@ pk.Color.parse("orange").with_alpha(128).hex     # '#ffa50080'
 
 # Diagnostics
 app.backend          # pk.BackendInfo: kind, name, device, hardware_accelerated, reason
+app.display          # pk.DisplayInfo: size, pixel_size, pixel_scale, vsync, refresh_rate
+                     # (None until the app starts)
+
+# Display options
+pk.create_app(800, 600, vsync=True, fps=60)   # defaults; vsync=False presents as fast as possible
 ```
+
+**Validation.** Numbers must be finite: `nan` and infinities raise `ValueError`, and
+non-numbers (including `bool`) raise `TypeError`, naming the property:
+`x must be a finite number, got nan.` This applies to every position, size,
+rotation, opacity and the arguments of `move`. `layer` must be an `int` and
+`visible` a `bool`. Validation happens on assignment and in constructors, so the
+traceback points at your line, and a bad value can never reach a renderer.
+Moving an object so far that its position would overflow also raises.
+
+**Coordinates and HiDPI.** Everything public is in logical pixels, whatever the
+display's density; `app.display.pixel_scale` says how many physical pixels one
+logical pixel covers. Renderers draw at physical resolution so edges stay sharp.
+
+**One window per process (0.x).** Starting a second window raises `LifecycleError`.
+Use `app.scene = ...` to switch between scenes in one window.
 
 Exceptions: `pk.PlayKitError` is the base of `ColorError` (also a `ValueError`),
 `InputError` (also `ValueError`), `BackendError` and `LifecycleError` (also

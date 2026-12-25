@@ -6,7 +6,7 @@ discrete GPUs; no claim is made about them.
 
 | | |
 |---|---|
-| Machine | Apple M4 (10-core GPU), 120 Hz built-in display, macOS 26.7.3 |
+| Machine | Apple M4 (10-core GPU), built-in display at 2x pixel density, 60 Hz as reported by SDL, macOS 26.7.3 |
 | Software | Python 3.13.16, pygame-ce 2.5.9 (SDL 2.32.10), moderngl 5.13 |
 | GPU driver | `Apple M4`, OpenGL 4.1 core (Apple's GL-on-Metal layer) |
 | Scripts | `benchmarks/bench_frame_phases.py` (phases), `benchmarks/bench_shapes.py` (retained vs immediate), `benchmarks/audit_window_checks.py` (pacing, lifecycle) |
@@ -78,7 +78,8 @@ independent of shape count.
 The GPU renderer's `present` never waits for the display (10,000 shapes run at
 about 256 frames per second with one core fully busy). The CPU renderer's
 `present` blocks until the next display refresh whenever a frame finishes early
-(frames settle at about 8.1 ms, i.e. the 120 Hz refresh), and stops blocking
+(frames settle at about 8.1 ms, half of the 60 Hz refresh interval; the cause
+was not investigated), and stops blocking
 once rendering alone exceeds the refresh interval. See AUDIT_REPORT M-3.
 
 ### Frame pacing at the default `fps=60` (200 shapes, 3 s, real window)
@@ -90,7 +91,7 @@ once rendering alone exceeds the refresh interval. See AUDIT_REPORT M-3.
 
 The average rate is exact, but 5% of frames arrive 2 to 3 ms late, because
 pacing is done by `time.sleep` and is not aligned to the display's refresh. On a
-120 Hz display a 19.7 ms interval is shown for 3 refreshes instead of 2, which
+60 Hz display a 19.7 ms interval is shown for 2 refreshes (33 ms) instead of 1, which
 is visible as occasional judder in smooth motion.
 
 ## 4. Answers to the audit questions
@@ -219,5 +220,97 @@ python benchmarks/bench_shapes.py                    # retained vs immediate
 python benchmarks/audit_window_checks.py             # pacing, fallback, lifecycle
 ```
 
-Not yet measured anywhere: Windows, Linux, Intel/AMD/NVIDIA GPUs, vsync-locked
-frame times, long-running memory (hours), Python 3.10-3.12 performance.
+Not yet measured anywhere: Windows, Linux, Intel/AMD/NVIDIA GPUs, long-running
+memory (hours), Python 3.10-3.12 performance.
+
+## 8. Phase 2.6 comparison (same machine, same scripts)
+
+"Before" is the code at the Phase 2.5 commit; "after" is Phase 2.6. Raw tables:
+`benchmarks/results/before/` and `benchmarks/results/after/` (gitignored;
+regenerate with the scripts in section 7 and `benchmarks/bench_micro.py`).
+Medians; offscreen unless stated. The display is 60 Hz, 2x pixel density.
+
+### 8.1 Costs of validation and fitting (retained mode)
+
+| Case (10,000 objects) | Before | After | Change |
+|---|--:|--:|--:|
+| construct | 16.66 ms | 10.36 ms | 38% faster |
+| assign `obj.x = v` | 0.090 ms | 0.488 ms | 5.4x slower |
+| `obj.move(1, 0)` | 0.711 ms | 1.246 ms | 75% slower |
+| draw-list build | 3.248 ms | 3.927 ms | 21% slower |
+| immediate `canvas.circle` / `rectangle` | 26.20 ms | 16.35 ms | 38% faster |
+
+**Justification of the slower rows.** A plain attribute write is about 9 ns. A
+property that rejects `nan`, infinities and wrong types costs about 49 ns, which
+is what Phase 2.6 requires (audit findings H-2 and M-1). The check is already
+the cheapest form (two exact-type tests and one subtraction for a `float`).
+Draw-list build pays about 0.07 microseconds per shape to detect values float32
+cannot represent. For a game with 1,000 moving objects that is about 0.04 ms per
+frame for each coordinate assigned, and 0.07 ms for the build. These are the only regressions; there is no
+cheaper way to keep them without dropping the validation.
+
+### 8.2 Frame phases, 800x600 offscreen (median ms)
+
+| renderer | shapes | update | build | submit | frame |
+|---|--:|--:|--:|--:|--:|
+| gpu | 1,000 | 0.027 to 0.090 | 0.286 to 0.364 | 0.055 to 0.065 | 0.705 to 0.854 |
+| gpu | 10,000 | 0.269 to 0.909 | 3.060 to 3.885 | 0.075 to 0.086 | 5.090 to 6.679 |
+| cpu | 1,000 | 0.030 to 0.098 | 0.318 to 0.401 | 2.327 to 2.392 | 2.699 to 2.912 |
+| cpu | 10,000 | 0.307 to 1.003 | 3.176 to 4.003 | 22.228 to 22.661 | 25.926 to 27.872 |
+
+The CPU renderer's own cost is within 2% of before (`submit`), even though it now
+draws thin and tiny shapes the old one skipped. It was 17% slower in the first
+measurement and was brought back by profiling: unnecessary colour conversions,
+bounds trigonometry for unrotated boxes, and clipping polygons that were already
+inside the target. Pixels were verified identical before and after that
+optimization.
+
+### 8.3 Immediate mode (`bench_shapes.py --modes immediate`, frame p50)
+
+| renderer | shapes | Before | After |
+|---|--:|--:|--:|
+| gpu | 10,000 | 27.07 ms | 19.21 ms |
+| cpu | 10,000 | 47.57 ms | 40.19 ms |
+
+Canvas drawing is about 4x the cost of retained objects per shape (was 8x).
+
+### 8.4 Cases that were wrong or pathological before
+
+| Case | Before | After |
+|---|--:|--:|
+| 10,000 circles of radius 0.5, CPU | 6.7 ms, **invisible** | 9.5 ms, drawn |
+| one circle crossing the screen, radius 1e4 / 1e5 / 1e6, CPU | 0.79 / 6.4 / 62.7 ms | 0.13 / 0.13 / 0.13 ms |
+
+### 8.5 Real window, uncapped (`--window`, vsync off)
+
+| renderer | shapes | frame, before | frame, after |
+|---|--:|--:|--:|
+| gpu | 10,000 | 3.91 ms | 5.43 ms |
+| cpu | 1,000 | 8.18 ms | 8.16 ms |
+| cpu | 10,000 | 26.27 ms | 43.40 ms |
+
+GPU: the validation costs above. CPU at 10,000 shapes: the window is now a 2x
+HiDPI window, so the CPU renderer fills 1600x1200 physical pixels instead of
+800x600 (four times the pixels) and the frame costs 1.65x; at 1,000 shapes it is
+unchanged because the frame is dominated by the display present. This is the price
+of sharp edges on a high-density display, not an inefficiency, and it is paid only
+on such displays. The GPU renderer is barely affected.
+
+### 8.6 Pacing at `fps=60` (200 shapes, 3 s, real window, vsync on)
+
+| renderer | p95 before | p95 after | max before | max after |
+|---|--:|--:|--:|--:|
+| gpu | 19.71 ms | 17.76 ms | 20.83 ms | 19.48 ms |
+| cpu | 18.60 ms | 16.75 ms | 19.12 ms | 18.02 ms |
+
+With vsync on, the GPU renderer's frame interval median is 16.67 ms (60 fps) both
+with `fps=60` and with `fps=None`; with `vsync=False` and `fps=None` it runs at
+0.33 ms per frame. The CPU renderer with `vsync=False` and `fps=None` runs at
+about 8.4 ms per frame, because the macOS software present blocks.
+
+### 8.7 Memory across open/close cycles
+
+GPU: 0.2 to 0.45 MiB per cycle after warm-up now, against 0.2 to 2.0 MiB before,
+depending on window size; both are noisy. The Python-level retention inside
+`moderngl.create_context` (about 1.5 MiB per 60 cycles) is identical before and
+after. Not newly introduced, and not fixed (see AUDIT_REPORT L-5).

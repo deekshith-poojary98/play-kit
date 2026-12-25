@@ -7,11 +7,11 @@ Play-Kit needs Python 3.10 or newer. Use a virtual environment:
 ```
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install play-kit
+pip install -e path/to/play-kit
 ```
 
-Until the first release is on PyPI, install from a checkout:
-`pip install -e path/to/play-kit`.
+Play-Kit is not on PyPI yet, so it is installed from a checkout as above. Once
+the first release is published, `pip install play-kit` will replace that line.
 
 > Play-Kit installs `pygame-ce` internally. If the same environment already has
 > the original `pygame`, the two will conflict; keep projects in separate
@@ -135,6 +135,63 @@ app.start()
 Force one with `pk.create_app(backend="cpu")` / `"gpu"`, or without changing
 code: `PLAY_KIT_BACKEND=cpu python my_game.py`. Your program behaves the same
 on either; only speed differs.
+
+## Frame rate, vsync and sharp screens
+
+`fps` (default 60) is the most frames per second you want; `vsync` (default
+`True`) asks the display to pace them, which avoids tearing and stutter:
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, fps=60)                # vsync on (default)
+app = pk.create_app(800, 600, vsync=False)           # as fast as possible
+app = pk.create_app(800, 600, fps=None, vsync=False) # unlimited, for benchmarks
+```
+
+What you get depends on the renderer and the machine, so Play-Kit reports it
+instead of promising it. After the app starts, `app.display` says what really
+happened:
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600)
+
+
+@app.on_start
+def report():
+    print(app.display)  # 800x600 logical, 1600x1200 physical (x2), 60 Hz, vsync on
+    app.stop()
+
+
+app.start()
+```
+
+(That output is from a 2x display. `app.display.size`, `.pixel_size`,
+`.pixel_scale`, `.vsync` and `.refresh_rate` are also available separately.)
+
+- `size` is the window in the pixels you draw in. `pixel_size` is the real
+  number of pixels; on a Retina or other high-density display it is larger.
+  You never convert between them: positions, sizes and mouse coordinates are
+  always in `size` units, and edges stay sharp.
+- `vsync` is `True` only when the driver confirmed it. The GPU renderer can
+  confirm it; the CPU renderer cannot, so it reports `False` and, if you left
+  `vsync=True` and `fps=None`, limits itself to the refresh rate by sleeping.
+- With vsync on, a window waits for the display. If the display is asleep or
+  locked, the window does not advance until it wakes. For unattended runs use
+  `vsync=False` or [`run_headless`](#test-your-app-without-a-window).
+
+## If Play-Kit says pygame is the wrong one
+
+Upstream `pygame` and `pygame-ce` both install a package called `pygame`, and
+pip lets both be installed. Play-Kit needs pygame-ce and, when it finds
+something else, raises a `BackendError` with the commands to fix it:
+
+```
+python -m pip uninstall -y pygame pygame-ce
+python -m pip install pygame-ce
+```
 
 ## Test your app without a window
 

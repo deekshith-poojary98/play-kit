@@ -144,6 +144,38 @@ back. `app.backend` reports kind, implementation, device string, hardware
 acceleration, and the reason for the choice. `PLAY_KIT_BACKEND=cpu|gpu`
 overrides `"auto"` without code changes.
 
+### ADR-006: One window per process, behind a process-wide guard (Phase 2.6)
+
+SDL's video system is process-wide, and two windows would also share one
+OpenGL context path. 0.x enforces one window: `platform.sdl.ensure_available()`
+runs before any window or renderer is created, so a second start raises
+`LifecycleError` instead of corrupting the first window with a raw
+`pygame.error`. The `Window` protocol (`poll_events`, `present`, `pixel_size`,
+`pixel_scale`, `vsync`, `refresh_rate`) contains nothing that assumes a single
+window, and the guard is the only global, so multi-window support later means
+replacing that guard, not redesigning the layers.
+
+### ADR-007: `pygame.Window` plus the already-loaded SDL library for vsync and display queries (Phase 2.6)
+
+pygame-ce does not expose the swap interval or the display mode. `platform/_sdl_native.py`
+finds the libSDL2 that pygame-ce already loaded (macOS: dyld images; Linux:
+`/proc/self/maps`; Windows: `EnumProcessModules`, **untested**) and calls
+`SDL_GL_SetSwapInterval`, `SDL_GetWindowDisplayIndex` and
+`SDL_GetCurrentDisplayMode` through `ctypes`. It never loads a second copy of
+SDL. If the library cannot be found, the hooks are absent, and the window
+reports `vsync=False` and `refresh_rate=None` honestly instead of guessing.
+Alternative rejected: replacing pygame-ce with PySDL2 or glfw for this alone.
+
+### ADR-008: Public values are validated at the boundary, and the draw list fits what remains (Phase 2.6)
+
+Two layers, each with one job. Objects reject what is not a finite number or the
+wrong type when it is set (the error names the property). The draw list then
+handles what is valid but extreme: shapes thousands of times larger than the
+screen, or far outside float32's exact range, are culled or fitted to a
+geometrically equivalent shape in the viewport, using exact arithmetic when the
+values are large. Both renderers therefore receive only records they can draw
+identically. The cost is measured (`docs/PHASE_2_6_REPORT.md`).
+
 ## Technical risks
 
 | Risk | Impact | Mitigation |
@@ -152,5 +184,5 @@ overrides `"auto"` without code changes.
 | `pygame-ce` and `pygame` install into the same `pygame` package name. | Installing Play-Kit into an environment that already has `pygame` replaces it. | Documented; recommend a virtual environment. PySDL2 is a drop-in alternative for the platform layer if this proves painful. |
 | Python-side cost of building draw lists dominates large GPU scenes. | ~0.3 µs/retained shape; 10,000 shapes ≈ 3 ms. | Measured, documented. Bulk APIs or NumPy-backed object arrays are an option once a real workload needs them; native extensions only with evidence. |
 | CPU renderer can't match the GPU's sub-pixel geometry. | ≤0.5 px circle snapping, aliased rotated rectangles. | Parity tests with an explicit, tested tolerance; documented in [RENDERING_DESIGN.md](RENDERING_DESIGN.md). |
-| No HiDPI support yet. | Retina displays show 1x scaled output. | Planned (window options milestone); coordinates stay in logical pixels. |
-| Only macOS arm64 verified on real hardware so far. | Platform-specific breakage. | CI matrix (Linux/macOS/Windows × 3.10–3.13) configured; needs running on a hosted repo. |
+| HiDPI is verified at 2x on one display. | Other scales are covered by headless parity tests, not real displays. | Hardware validation workflow; see [PLATFORMS.md](PLATFORMS.md). |
+| Only macOS arm64 verified on real hardware so far. | Platform-specific breakage. | CI separated into headless, software-GPU and real-window jobs, each requiring what it claims; none has run yet. See [PLATFORMS.md](PLATFORMS.md). |

@@ -37,6 +37,11 @@ Every frame is a `DrawList`: a clear color and N shape records of 16 float32:
 | 8-11 | fill RGBA, 0..1, straight alpha (object opacity already applied) |
 | 12-15 | outline RGBA, 0..1, straight alpha |
 
+Positions and sizes are logical pixels. The draw list also takes the viewport
+size and, before a shape is stored, drops shapes that are empty or not finite and
+culls or fits shapes too large or too far away for float32 to place exactly (see
+ADR-008), so a renderer never sees a record it cannot draw correctly.
+
 Records are in painter's order. Fully transparent shapes are dropped when the
 record is written, once, for every renderer. Records are packed with
 `struct.pack_into` into a reusable `bytearray`, so steady-state frames allocate
@@ -76,11 +81,25 @@ pipeline's layout. Objects never see any of this.
   one `BLEND_PREMULTIPLIED` blit, the same equation the GPU uses.
 - The scratch surface is allocated once per renderer.
 
+**Thin and tiny shapes** (circles under 2 px radius, rectangles under 1 px in either
+half-size, outlines under 1 px) are not drawn with SDL's routines. They use the GPU
+fragment shader's coverage formula, evaluated per pixel: through cached coverage
+masks at 1/32-pixel position quantization for small shapes, and through runs of
+equal coverage for long thin rectangles. The result agrees with the GPU
+within the parity tests' tolerance; before this, such shapes were invisible on the
+CPU renderer.
+
+**HiDPI.** `SoftwareBackend(surface, scale=s)` and `OpenGLBackend` both draw at
+`s` physical pixels per logical pixel. The GPU shader's antialiasing ramp stays
+one *physical* pixel wide. On a 2x display a CPU frame has four times the pixels,
+which costs more per frame (see `docs/PHASE_2_6_REPORT.md`).
+
 ### Known differences from the GPU renderer
 
 | Difference | Size | Why |
 |---|---|---|
-| Circle centers and radii snap to whole pixels | ≤ 0.5 px | SDL circle routines take integer centers/radii. |
+| Circle centers and radii snap to whole pixels (radius ≥ 2 px, ≤ 2048 px) | ≤ 0.5 px | SDL circle routines take integer centers/radii. |
+| Circles above 2048 px radius are clipped polygons, not antialiased | edge pixels only | Keeps the cost independent of radius. |
 | Rotated rectangle edges are aliased | 1 px stair-steps | SDL has no antialiased polygon fill. |
 | Antialiasing ramps differ | edge pixels only | Different coverage estimators. |
 | Alpha rounding | ≤ 2 levels per channel | 8-bit premultiplication vs float blending. |

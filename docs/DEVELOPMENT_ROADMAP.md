@@ -33,7 +33,7 @@ Each item ships with tests on both renderers, docs, and an example.
 4. **Event callbacks**: `@app.on_key_press`, `@app.on_mouse_press`, etc.,
    alongside the existing polling API.
 5. **Scenes with behaviour**: per-scene `on_update`/`on_draw`, transitions.
-6. **Window options**: resizable, fullscreen, HiDPI (logical pixels), vsync.
+6. **Window options**: resizable, fullscreen. (HiDPI with logical pixels and vsync were done in Phase 2.6 and are verified on macOS only.)
 7. **Audio**: sound effects and music with volume control.
 8. **Screenshots**: `app.screenshot(path)` on both renderers.
 9. **Tutorials**: game-development tutorial (a complete small game).

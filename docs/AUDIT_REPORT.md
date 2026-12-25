@@ -25,7 +25,7 @@ Evidence produced by the audit:
 |---|---|
 | `benchmarks/bench_frame_phases.py` | per-phase frame timing (update, build, submit, execute, sync, present, frame), draw-call counting, workload hashing, allocations |
 | `benchmarks/audit_window_checks.py` | real-window pacing, forced GPU failure, OS close event, exception cleanup, repeated start/stop, concurrent apps |
-| `tests/test_audit_findings.py` | 14 `xfail(strict=True)` tests that encode the intended behavior for H-2, M-1 and M-7; they turn the suite red when the defect is fixed |
+| `tests/test_audit_findings.py` | 14 `xfail(strict=True)` tests that encode the intended behavior for H-2, M-1 and M-7; they turn the suite red when the defect is fixed (removed in Phase 2.6 with the fixes; the behavior is covered by `tests/test_validation.py` and `tests/test_thin_shapes.py`) |
 | branch coverage run (coverage.py, not added as a dependency) | 89% overall; per-module figures in section 6 |
 | an isolated virtual environment | pygame / pygame-ce conflict (H-1) |
 
@@ -47,20 +47,20 @@ GPU-to-CPU fallback works with real windows.
 
 The serious problems are at the edges the test suite does not reach:
 
-| ID | Severity | Finding | Status |
+| ID | Severity | Finding | Status after Phase 2.6 |
 |---|---|---|---|
-| H-1 | High | Installing `pygame` next to Play-Kit silently breaks it; uninstalling it breaks pygame-ce | Verified |
-| H-2 | High | NaN / infinite numbers are accepted; the CPU renderer then crashes inside `render`, the GPU renderer silently draws nothing | Verified |
-| H-3 | High | The real window, SDL event translation and the real backend-selection path have no automated tests | Verified |
-| M-1 | Medium | `x`, `y`, `rotation`, `layer`, `visible` are not validated on assignment (and `layer` not even at construction); errors surface frames later inside the renderer | Verified |
-| M-2 | Medium | Starting a second application while one runs crashes the first with a raw `pygame.error` | Verified |
-| M-3 | Medium | Renderers pace and present differently: GPU `present` never waits for the display, CPU `present` does; sleep-based pacing gives p95 frame intervals 3 ms late | Verified |
-| M-4 | Medium | Immediate-mode drawing costs about 8x retained per shape (10,000 canvas shapes: 25.9 ms build), which rules out canvas-drawn particles at scale | Verified |
-| M-5 | Medium | No HiDPI support: on a 2x Retina display both renderers draw at 1x and are upscaled (blurry) | Verified |
-| M-6 | Medium | CPU circle cost grows with radius even when almost all of it is off-screen (radius 1e6: 59 ms) | Verified |
-| M-7 | Medium | Circles with radius under 1 px are invisible on the CPU renderer but visible on the GPU renderer | Verified |
-| L-1 to L-8 | Low | see section 2.3 | Verified |
-| R-1 | High (risk) | GPU tests probably skip on every CI runner, so the GPU path would never be tested in CI | Potential |
+| H-1 | High | Installing `pygame` next to Play-Kit silently breaks it; uninstalling it breaks pygame-ce | Mitigated: detected at import with repair commands (cannot be prevented; pip allows the conflict) |
+| H-2 | High | NaN / infinite numbers are accepted; the CPU renderer then crashes inside `render`, the GPU renderer silently draws nothing | Resolved: rejected at the API boundary; draw list also guards the renderers |
+| H-3 | High | The real window, SDL event translation and the real backend-selection path have no automated tests | Resolved on macOS: 46 real-window tests. Not yet run on Windows or Linux |
+| M-1 | Medium | `x`, `y`, `rotation`, `layer`, `visible` are not validated on assignment (and `layer` not even at construction); errors surface frames later inside the renderer | Resolved: validated on assignment, with regression tests |
+| M-2 | Medium | Starting a second application while one runs crashes the first with a raw `pygame.error` | Resolved: second window raises `LifecycleError` |
+| M-3 | Medium | Renderers pace and present differently: GPU `present` never waits for the display, CPU `present` does; sleep-based pacing gives p95 frame intervals 3 ms late | Resolved on macOS: vsync is configurable and reported; pacing locks to the display (re-measured) |
+| M-4 | Medium | Immediate-mode drawing costs about 8x retained per shape (10,000 canvas shapes: 25.9 ms build), which rules out canvas-drawn particles at scale | Reduced, not eliminated: 26.2 to 16.4 ms for 10,000 canvas shapes (`bench_micro`); still about 4x retained |
+| M-5 | Medium | No HiDPI support: on a 2x Retina display both renderers draw at 1x and are upscaled (blurry) | Resolved on macOS at 2x. Other scales covered by headless tests only |
+| M-6 | Medium | CPU circle cost grows with radius even when almost all of it is off-screen (radius 1e6: 59 ms) | Resolved: huge circles cost the same at any radius (`bench_micro`: 62.7 ms to 0.13 ms at radius 1e6) |
+| M-7 | Medium | Circles with radius under 1 px are invisible on the CPU renderer but visible on the GPU renderer | Resolved: small circles are drawn with the GPU's coverage formula |
+| L-1 to L-8 | Low | see section 2.3 | See the Phase 2.6 report |
+| R-1 | High (risk) | GPU tests probably skip on every CI runner, so the GPU path would never be tested in CI | CI restructured to separate and require capabilities; not yet run on GitHub |
 
 ## 2. Verified findings
 
@@ -149,7 +149,9 @@ The serious problems are at the edges the test suite does not reach:
 - **Evidence:** windowed, uncapped: the GPU renderer's `present` takes about
   0.2 ms regardless of load (10,000 shapes run at about 256 fps, one core at
   100%); the CPU renderer's `present` blocks until the display refresh (empty
-  frames settle at 8.1 ms, the 120 Hz interval). At the default `fps=60`, both
+  frames settle at 8.1 ms; the display reports 60 Hz, so this is half a refresh
+  interval, not a 120 Hz refresh. An earlier draft of this report called the display
+  120 Hz, which was wrong). At the default `fps=60`, both
   average 60.4 fps but frame intervals have p95 of 19.7 ms (GPU) and 18.6 ms
   (CPU) against a 16.7 ms target, max 20.8 ms, because pacing is
   `time.sleep`-based and not aligned to display refresh.

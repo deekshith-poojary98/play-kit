@@ -7,8 +7,16 @@ known, expected, or unlikely to work. Every row says which of these it is.
 - **Expected**: follows from documented driver/library behavior, not run.
 - **Unknown**: no reliable information; must be tested before any claim.
 
-The CI workflow (`.github/workflows/ci.yml`) has **never been executed**; no
-row is marked verified on the strength of it.
+The CI workflows (`.github/workflows/ci.yml`, `hardware-validation.yml`) have
+**never been executed**; no row is marked verified on the strength of them.
+
+**Phase 2.6 update.** The current verified/not-verified status per platform is
+kept in [PLATFORMS.md](PLATFORMS.md), which supersedes the "Status" column below
+where they differ. Python 3.10, 3.11, 3.12 and 3.13 now pass the full suite on
+macOS (Apple Silicon), as do the lowest declared pygame-ce (2.5.2) and moderngl
+(5.10.0) on 3.10. Findings H-1 (the pygame conflict) and M-2 (the
+leaked `pygame.error`) in sections 1 and 3 are resolved or mitigated; see
+AUDIT_REPORT.md.
 
 ## 1. Current backend stack
 
@@ -44,7 +52,7 @@ CPU column = the CPU renderer works (it needs only SDL software surfaces).
 | Linux desktop, Mesa (Intel / AMD), X11 or XWayland | yes | yes, GL 4.6 core | yes | GPU | Expected |
 | Linux desktop, NVIDIA proprietary driver | yes | yes | yes | GPU | Expected |
 | Linux, Mesa software only (llvmpipe) | yes | starts, but software | yes | CPU + warning (by design) | Expected |
-| Linux headless (CI, servers), no display | no | windowless context needs EGL; Play-Kit asks moderngl for its default (X11/GLX) backend, so it fails | yes (offscreen) | CPU + warning | Expected; see risk R-1 |
+| Linux headless (CI, servers), no display | no | windowless context needs EGL; since Phase 2.6 Play-Kit tries moderngl's default (X11/GLX) backend, then EGL (`standalone_context`), not yet run on Linux | yes (offscreen) | CPU + warning without EGL | Expected; see risk R-1 |
 | WSL2 with WSLg | yes | GL via Mesa `d3d12` driver | yes | GPU if reported as hardware | Unknown |
 | Raspberry Pi 4 / 5 (Mesa V3D) | yes | no: Mesa reports desktop GL 3.1, not 3.3 core | yes | CPU + warning | Expected |
 | Browser (Pyodide / WebAssembly) | no | no | no | - | Not supported |
