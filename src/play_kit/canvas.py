@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+
 from .color import Color, ColorLike
 from .errors import LifecycleError
+from .images import Image, Sprite
 from .objects import DEFAULT_FILL, DEFAULT_OUTLINE_WIDTH, Circle, Rectangle, Visual
 from .rendering.drawlist import DrawList
 
@@ -78,6 +81,31 @@ class Canvas:
         )  # fmt: skip
         shape._emit(self._draw_list)
         return shape
+
+    def image(
+        self,
+        image: Image | str | os.PathLike[str],
+        x: float = 0.0,
+        y: float = 0.0,
+        *,
+        width: float | None = None,
+        height: float | None = None,
+        scale: float | None = None,
+        tint: ColorLike = "white",
+        flip_x: bool = False,
+        flip_y: bool = False,
+        smooth: bool = True,
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+    ) -> Sprite:
+        """Draw an image centered on ``(x, y)`` for this frame."""
+        self._check_active()
+        sprite = Sprite(
+            image, x, y, width=width, height=height, scale=scale, tint=tint,
+            flip_x=flip_x, flip_y=flip_y, smooth=smooth, rotation=rotation, opacity=opacity,
+        )  # fmt: skip
+        sprite._emit(self._draw_list)
+        return sprite
 
     def draw(self, *objects: Visual) -> None:
         """Draw existing objects for this frame, whether or not they belong to a scene."""

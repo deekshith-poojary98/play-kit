@@ -454,8 +454,7 @@ def test_cpu_polygons_partly_off_screen_match_the_gpu() -> None:
 @pytest.mark.parametrize("scale", [1.0, 2.0])
 def test_cpu_and_gpu_draw_the_same_unscaled_and_nearest_images(scale: float) -> None:
     """Images at their own size, regions, flips, tints and nearest-texel magnification.
-    Smooth magnification is left to Milestone 3.1's sprite parity tests: 2x passes today, while
-    3x and above currently exceed the parity budget."""
+    Smooth magnification has its own acceptance matrix in test_image_parity.py."""
     data = checker()
 
     def build(dl: DrawList) -> None:

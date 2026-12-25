@@ -16,8 +16,9 @@ than `POLYGON_RADIUS` are drawn as their visible part, clipped to the target,
 because SDL's circle routines cost time proportional to the radius.
 
 Images are kept as one premultiplied surface per image (a copy of its pixels),
-cropped, flipped, scaled, rotated and tinted with SDL's transforms, and
-composited premultiplied. Polygons are drawn from coverage masks rasterized at 4x
+cropped, flipped, scaled, rotated and tinted, and composited premultiplied.
+Smooth magnification samples like the GPU's bilinear filter (`_magnify`); the
+other transforms are SDL's. Polygons are drawn from coverage masks rasterized at 4x
 (2x for masks above 256x256 pixels) and averaged down, which matches the GPU
 renderer's antialiased edges; masks are cached by geometry.
 
@@ -235,9 +236,10 @@ class SoftwareBackend:
         surface = source.subsurface(area)
         if flips[0] or flips[1]:
             surface = pygame.transform.flip(surface, *flips)
-        if surface.get_size() != size:
-            scale = pygame.transform.smoothscale if smooth else pygame.transform.scale
-            surface = scale(surface, size)
+        if surface.get_size() != size and smooth:
+            surface = _smooth_scale(surface, size)
+        elif surface.get_size() != size:
+            surface = pygame.transform.scale(surface, size)
         if rotation:
             degrees = -math.degrees(rotation)  # pygame turns counterclockwise
             if smooth:
@@ -562,6 +564,66 @@ def _polygon_mask(
     shape.blit(inner, (0, 0), special_flags=pygame.BLEND_RGBA_SUB)  # shape - inner = band
     fill = pygame.transform.smoothscale(inner, size)
     return fill, pygame.transform.smoothscale(shape, size), left, top
+
+
+def _smooth_scale(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
+    """Magnified axes as the GPU renderer samples them; minified axes with SDL's area filter."""
+    width, height = surface.get_size()
+    if size[0] > width:
+        surface = _magnify(surface, size[0], vertical=False)
+    if size[1] > height:
+        surface = _magnify(surface, size[1], vertical=True)
+    if surface.get_size() != size:
+        surface = pygame.transform.smoothscale(surface, size)
+    return surface
+
+
+def _magnify(surface: pygame.Surface, length: int, *, vertical: bool) -> pygame.Surface:
+    """Stretch one axis to ``length`` pixels, interpolating linearly between texel centers.
+
+    Pixel ``x`` samples texel ``u = (x + 0.5) * texels / length - 0.5``, clamped to the edge
+    texels, as OpenGL's linear filter does. SDL's smoothscale samples ``x * (texels - 1) /
+    length`` instead, which shrinks the image and shifts it toward its first texel.
+    """
+    width, height = surface.get_size()
+    texels = height if vertical else width
+    size = (width, length) if vertical else (length, height)
+    add = pygame.BLEND_RGBA_ADD  # onto transparent pixels: an exact copy
+    # Blits between different pixel formats take SDL's slow path: work in one format.
+    surface = _native(surface)
+    near = pygame.Surface(size, pygame.SRCALPHA)
+    far = pygame.Surface(size, pygame.SRCALPHA)
+    weights = bytearray()
+    step = texels / length
+    for x in range(length):
+        u = min(max((x + 0.5) * step - 0.5, 0.0), texels - 1.0)
+        i = int(u)
+        j = min(i + 1, texels - 1)
+        if vertical:
+            near.blit(surface, (0, x), (0, i, width, 1), special_flags=add)
+            far.blit(surface, (0, x), (0, j, width, 1), special_flags=add)
+        else:
+            near.blit(surface, (x, 0), (i, 0, 1, height), special_flags=add)
+            far.blit(surface, (x, 0), (j, 0, 1, height), special_flags=add)
+        weights.append(round((u - i) * 255))
+    strip = (1, length) if vertical else (length, 1)
+    for target, values in ((near, bytes(255 - w for w in weights)), (far, bytes(weights))):
+        gray = bytes(v for v in values for _ in range(4))
+        weight = _native(pygame.image.frombytes(gray, strip, "RGBA"))
+        target.blit(
+            pygame.transform.scale(weight, size), (0, 0), special_flags=pygame.BLEND_RGBA_MULT
+        )
+    near.blit(far, (0, 0), special_flags=add)
+    return near
+
+
+def _native(surface: pygame.Surface) -> pygame.Surface:
+    """``surface`` in the pixel format of ``pygame.Surface(size, pygame.SRCALPHA)``."""
+    native = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    if native.get_masks() == surface.get_masks():
+        return surface
+    native.blit(surface, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    return native
 
 
 def _premultiplied_bytes(color: Rgba) -> Rgba:

@@ -26,6 +26,14 @@ class LifecycleError(PlayKitError, RuntimeError):
     """Something was used at the wrong point in the application lifecycle."""
 
 
+class ResourceError(PlayKitError, OSError):
+    """An image or other resource could not be loaded."""
+
+
+class _MissingResourceError(ResourceError, FileNotFoundError):
+    """A resource file does not exist. Catchable as ResourceError and as FileNotFoundError."""
+
+
 class BackendFallbackWarning(UserWarning):
     """Play-Kit could not use the GPU renderer and switched to the CPU renderer."""
 

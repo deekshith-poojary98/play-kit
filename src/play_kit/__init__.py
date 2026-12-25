@@ -22,7 +22,9 @@ from .errors import (
     InputError,
     LifecycleError,
     PlayKitError,
+    ResourceError,
 )
+from .images import Image, Sprite, load_image
 from .input import Keyboard, Mouse
 from .objects import Circle, Rectangle, Shape, Visual
 from .rendering.backend import BackendInfo
@@ -43,15 +45,19 @@ __all__ = [
     "ColorLike",
     "DisplayInfo",
     "Frame",
+    "Image",
     "InputError",
     "Keyboard",
     "LifecycleError",
     "Mouse",
     "PlayKitError",
     "Rectangle",
+    "ResourceError",
     "Scene",
     "Shape",
+    "Sprite",
     "Visual",
     "__version__",
     "create_app",
+    "load_image",
 ]

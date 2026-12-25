@@ -1,0 +1,353 @@
+"""Images, the load cache, and sprites.
+
+An `Image` is decoded pixels. Loading the same file again returns the same
+object while anyone still holds it. `unload()` only asks renderers to drop
+their copies; the pixels stay, and the next draw uploads them again.
+
+A `Sprite` draws an image (or a rectangular region of one). Its size is the
+region's size times `scale_x` and `scale_y`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from pathlib import Path
+
+from .color import Color, ColorLike
+from .errors import ResourceError, _MissingResourceError, did_you_mean
+from .objects import Visual, _flag, _shown, _size
+from .rendering.drawlist import DrawList
+from .rendering.resources import (
+    ImageData,
+    WeakCache,
+    check_image_size,
+    decode_image_file,
+    file_identity,
+)
+
+_cache: WeakCache[Image] = WeakCache()
+
+
+def load_image(path: str | os.PathLike[str], *, cache: bool = True) -> Image:
+    """Load an image file. The same file returns the same `Image` while it is in use.
+
+    ``cache=False`` always decodes a new image and does not replace a cached one.
+    A missing file raises `ResourceError`, which is also a `FileNotFoundError`.
+    """
+    if not isinstance(cache, bool):
+        raise TypeError(f"cache must be True or False, got {cache!r}.")
+    try:
+        resolved, key = file_identity(path)
+    except FileNotFoundError:
+        raise _missing(path) from None
+    except OSError as exc:
+        raise ResourceError(f"Could not read image {os.fspath(path)!r}: {exc}") from exc
+    if not cache:
+        return Image._from_data(_decode(resolved))
+    return _cache.get_or_create(key, lambda: Image._from_data(_decode(resolved)))
+
+
+def _decode(path: Path) -> ImageData:
+    try:
+        return decode_image_file(path)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ResourceError(f"Could not load image {str(path)!r}: {exc}") from exc
+
+
+def _missing(path: str | os.PathLike[str]) -> _MissingResourceError:
+    requested = Path(path).expanduser()
+    try:
+        resolved = requested.resolve(strict=False)
+    except OSError:
+        resolved = requested
+    names: list[str] = []
+    with contextlib.suppress(OSError):
+        names = [entry.name for entry in resolved.parent.iterdir() if entry.is_file()]
+    hint = did_you_mean(resolved.name, names)
+    return _MissingResourceError(f"Could not find image {str(resolved)!r}.{hint}")
+
+
+def _premultiply(pixels: bytes, width: int, height: int) -> bytes:
+    from ._pygame import pygame
+
+    straight = pygame.image.frombytes(pixels, (width, height), "RGBA")
+    return bytes(pygame.image.tobytes(straight.premul_alpha(), "RGBA"))
+
+
+class Image:
+    """Decoded pixels. Immutable; two images are equal only when they are the same object."""
+
+    __slots__ = ("__weakref__", "_data", "_height", "_width", "_x", "_y")
+
+    _data: ImageData
+    _height: int
+    _width: int
+    _x: int
+    _y: int
+
+    def __init__(self) -> None:
+        raise TypeError("Images are created with pk.load_image() or Image.from_bytes().")
+
+    @classmethod
+    def _view(cls, data: ImageData, x: int, y: int, width: int, height: int) -> Image:
+        image = object.__new__(cls)
+        image._data = data
+        image._x = x
+        image._y = y
+        image._width = width
+        image._height = height
+        return image
+
+    @classmethod
+    def _from_data(cls, data: ImageData) -> Image:
+        return cls._view(data, 0, 0, data.width, data.height)
+
+    @classmethod
+    def from_bytes(
+        cls,
+        pixels: bytes | bytearray | memoryview,
+        width: int,
+        height: int,
+        *,
+        premultiplied: bool = False,
+    ) -> Image:
+        """An image from raw RGBA bytes, top row first. The input is copied and never cached."""
+        check_image_size(width, height)
+        if not isinstance(pixels, (bytes, bytearray, memoryview)):
+            raise TypeError(f"pixels must be bytes, bytearray or memoryview, got {_shown(pixels)}.")
+        raw = bytes(pixels)
+        expected = width * height * 4
+        if len(raw) != expected:
+            raise ValueError(
+                f"Expected {expected} bytes of RGBA pixels for a {width}x{height} image, "
+                f"got {len(raw)}."
+            )
+        if premultiplied is not True and premultiplied is not False:
+            raise TypeError(f"premultiplied must be True or False, got {premultiplied!r}.")
+        if not premultiplied:
+            raw = _premultiply(raw, width, height)
+        return cls._from_data(ImageData(raw, width, height))
+
+    @property
+    def width(self) -> int:
+        """Width of this image or region, in pixels."""
+        return self._width
+
+    @property
+    def height(self) -> int:
+        """Height of this image or region, in pixels."""
+        return self._height
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return (self._width, self._height)
+
+    def region(self, x: int, y: int, width: int, height: int) -> Image:
+        """A view of a rectangle inside this image. Shares pixels; copies nothing."""
+        x, y, width, height = (
+            _whole(name, value)
+            for name, value in (("x", x), ("y", y), ("width", width), ("height", height))
+        )
+        if width < 1 or height < 1:
+            raise ValueError(f"A region needs a positive size, got {width}x{height}.")
+        if x < 0 or y < 0 or x + width > self._width or y + height > self._height:
+            raise ValueError(
+                f"Region ({x}, {y}, {width}, {height}) lies outside this "
+                f"{self._width}x{self._height} image."
+            )
+        return Image._view(self._data, self._x + x, self._y + y, width, height)
+
+    def unload(self) -> None:
+        """Drop renderer copies of these pixels. The image and its regions stay valid."""
+        self._data.release_renderer_copies()
+
+    def _source(self, flip_x: bool, flip_y: bool) -> tuple[float, float, float, float]:
+        left, top = float(self._x), float(self._y)
+        right, bottom = left + self._width, top + self._height
+        if flip_x:
+            left, right = right, left
+        if flip_y:
+            top, bottom = bottom, top
+        return (left, top, right, bottom)
+
+    def __repr__(self) -> str:
+        full = (self._x, self._y, self._width, self._height) == (
+            0,
+            0,
+            self._data.width,
+            self._data.height,
+        )
+        if full:
+            return f"Image({self._width}x{self._height})"
+        return (
+            f"Image({self._width}x{self._height} region at ({self._x}, {self._y}) "
+            f"of {self._data.width}x{self._data.height})"
+        )
+
+
+def _whole(name: str, value: object) -> int:
+    if type(value) is not int:
+        raise TypeError(f"{name} must be a whole number, got {value!r}.")
+    return value
+
+
+def _as_image(value: Image | str | os.PathLike[str]) -> Image:
+    if isinstance(value, Image):
+        return value
+    if isinstance(value, (str, os.PathLike)):
+        return load_image(value)
+    raise TypeError(f"image must be an Image or a path, got {_shown(value)}.")
+
+
+class Sprite(Visual):
+    """An image, or a region of one, drawn centered on ``(x, y)``."""
+
+    __slots__ = ("_flip_x", "_flip_y", "_image", "_scale_x", "_scale_y", "_smooth", "_tint")
+
+    def __init__(
+        self,
+        image: Image | str | os.PathLike[str],
+        x: float = 0.0,
+        y: float = 0.0,
+        *,
+        width: float | None = None,
+        height: float | None = None,
+        scale: float | None = None,
+        tint: ColorLike = "white",
+        flip_x: bool = False,
+        flip_y: bool = False,
+        smooth: bool = True,
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+        visible: bool = True,
+        layer: int = 0,
+    ) -> None:
+        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        self._image = _as_image(image)
+        self._scale_x = 1.0
+        self._scale_y = 1.0
+        if scale is not None and (width is not None or height is not None):
+            raise ValueError("Pass scale, or width and height, but not both.")
+        if scale is not None:
+            self.scale = scale
+        if width is not None:
+            self.width = width
+        if height is not None:
+            self.height = height
+        self.tint = tint
+        self.flip_x = flip_x
+        self.flip_y = flip_y
+        self.smooth = smooth
+
+    @property
+    def image(self) -> Image:
+        return self._image
+
+    @image.setter
+    def image(self, value: Image | str | os.PathLike[str]) -> None:
+        self._image = _as_image(value)
+
+    @property
+    def scale_x(self) -> float:
+        return self._scale_x
+
+    @scale_x.setter
+    def scale_x(self, value: float) -> None:
+        self._scale_x = _size("scale_x", value)
+
+    @property
+    def scale_y(self) -> float:
+        return self._scale_y
+
+    @scale_y.setter
+    def scale_y(self, value: float) -> None:
+        self._scale_y = _size("scale_y", value)
+
+    @property
+    def scale(self) -> float:
+        """The shared scale. Raises if `scale_x` and `scale_y` differ."""
+        if self._scale_x != self._scale_y:
+            raise ValueError(
+                f"scale is only defined when scale_x equals scale_y "
+                f"(now {self._scale_x:g} and {self._scale_y:g})."
+            )
+        return self._scale_x
+
+    @scale.setter
+    def scale(self, value: float) -> None:
+        number = _size("scale", value)
+        self._scale_x = number
+        self._scale_y = number
+
+    @property
+    def width(self) -> float:
+        return self._image.width * self._scale_x
+
+    @width.setter
+    def width(self, value: float) -> None:
+        self._scale_x = _size("width", value) / self._image.width
+
+    @property
+    def height(self) -> float:
+        return self._image.height * self._scale_y
+
+    @height.setter
+    def height(self, value: float) -> None:
+        self._scale_y = _size("height", value) / self._image.height
+
+    @property
+    def tint(self) -> Color:
+        return self._tint
+
+    @tint.setter
+    def tint(self, value: ColorLike) -> None:
+        self._tint = Color.parse(value)
+
+    @property
+    def flip_x(self) -> bool:
+        return self._flip_x
+
+    @flip_x.setter
+    def flip_x(self, value: bool) -> None:
+        self._flip_x = _flag("flip_x", value)
+
+    @property
+    def flip_y(self) -> bool:
+        return self._flip_y
+
+    @flip_y.setter
+    def flip_y(self, value: bool) -> None:
+        self._flip_y = _flag("flip_y", value)
+
+    @property
+    def smooth(self) -> bool:
+        return self._smooth
+
+    @smooth.setter
+    def smooth(self, value: bool) -> None:
+        self._smooth = _flag("smooth", value)
+
+    def contains(self, x: float, y: float) -> bool:
+        lx, ly = self._local_point(x, y)
+        return abs(lx) <= self.width / 2 and abs(ly) <= self.height / 2
+
+    def _emit(self, draw_list: DrawList) -> None:
+        image = self._image
+        draw_list.add_image(
+            image._data,
+            self._x,
+            self._y,
+            self.width / 2,
+            self.height / 2,
+            self._rotation,
+            image._source(self._flip_x, self._flip_y),
+            self._tint,
+            self._opacity,
+            self._smooth,
+        )
+
+    def __repr__(self) -> str:
+        return f"Sprite(x={self.x:g}, y={self.y:g}, width={self.width:g}, height={self.height:g})"
