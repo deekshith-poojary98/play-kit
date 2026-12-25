@@ -76,8 +76,8 @@ resizable and fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md)
 |---|---|
 | macOS, Apple Silicon | **Verified**: full test suite, real windows and GPU, Python 3.10 to 3.13 |
 | macOS, Intel | Not verified |
-| Windows 10 / 11 | **Not verified** (CI jobs written, never run) |
-| Linux desktop | **Not verified** (CI jobs written, never run) |
+| Windows 10 / 11 | **Not verified**: CI passes, but its machines have no GPU, so the GPU renderer has never run on Windows |
+| Linux desktop | **Not verified**: CI passes, with the GPU renderer on a software rasterizer only |
 
 Raspberry Pi and the browser are out of scope for 0.x. Details, and exactly what
 "verified" means, are in [docs/PLATFORMS.md](docs/PLATFORMS.md).

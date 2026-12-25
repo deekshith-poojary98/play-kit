@@ -3,11 +3,12 @@
 ## Outcome
 
 Every verified high-severity finding from the Phase 2.5 audit is resolved or mitigated, each with
-regression tests, and the suite grew from 155 to 1,084 tests, all passing on macOS (Apple
+regression tests, and the suite grew from 155 to 1,099 tests, all passing on macOS (Apple
 Silicon) under Python 3.10, 3.11, 3.12 and 3.13, and with the lowest declared dependencies, with
 the GPU, hardware-GPU and real-window tests *required*, not skipped. **Only macOS on Apple
 Silicon is verified.** Windows and Linux are not, and the docs and package metadata now say so.
-The CI that would verify them is written and has never run. See [PLATFORMS.md](PLATFORMS.md).
+CI now passes on Linux, Windows and macOS, but on machines without GPU hardware; its first runs
+found two real bugs, both fixed (see "First CI runs"). See [PLATFORMS.md](PLATFORMS.md).
 
 One new finding came out of verification and is documented, not fixed: a vsynced GPU window
 blocks while the display is asleep (see "Unresolved issues").
@@ -49,13 +50,13 @@ all 14 pass against the current code.
 
 | Python | pygame-ce | moderngl | Result |
 |---|---|---|---|
-| 3.10.20 | 2.5.8 | 5.13.0 | 1,084 passed |
-| 3.10.20 | 2.5.2 (lowest declared) | 5.10.0 (lowest declared) | 1,084 passed |
-| 3.11.15 | 2.5.9 | 5.13.0 | 1,084 passed |
-| 3.12.13 | 2.5.9 | 5.13.0 | 1,084 passed |
-| 3.13.16 | 2.5.9 | 5.13.0 | 1,084 passed |
+| 3.10.20 | 2.5.8 | 5.13.0 | 1,099 passed |
+| 3.10.20 | 2.5.2 (lowest declared) | 5.10.0 (lowest declared) | 1,099 passed |
+| 3.11.15 | 2.5.9 | 5.13.0 | 1,099 passed |
+| 3.12.13 | 2.5.9 | 5.13.0 | 1,099 passed |
+| 3.13.16 | 2.5.9 | 5.13.0 | 1,099 passed |
 
-Run with `--require=gpu,window,hardware_gpu`: 993 headless, 67 GPU, 2 hardware-GPU and 46
+Run with `--require=gpu,window,hardware_gpu`: 1,001 headless, 73 GPU, 2 hardware-GPU and 49
 window tests passed, none skipped (some tests carry two markers). Ruff, `ruff format --check` and
 `mypy --strict` are clean. The built wheel installs into a clean environment and renders with
 both renderers.
@@ -69,7 +70,7 @@ was added and now catches it.
 
 ## CI
 
-`.github/workflows/ci.yml` has five jobs (21 matrix entries); none has run on GitHub yet.
+`.github/workflows/ci.yml` has five jobs (22 matrix entries); for their results see "First CI runs".
 
 | Job | Verifies | Does not verify |
 |---|---|---|
@@ -88,6 +89,30 @@ swap blocked on a display cannot hold a runner for six hours.
 requires everything including `hardware_gpu` and uploads benchmarks (45-minute timeout). The
 project must register those runners; hosted runners cannot do this job. Nothing here claims
 headless CI verifies the GPU.
+
+## First CI runs
+
+The first runs on GitHub failed, and each failure was fixed before this report was updated. On
+commit `f66362a` every job that ran passed: 1,001 headless tests on each of Linux, Windows and
+macOS under Python 3.10 to 3.13; the GPU renderer on Mesa llvmpipe (72 passed, 1 macOS-only test
+skipped); the lowest declared dependencies on Linux (1,096 passed, 3 skipped); and real windows on
+all three systems.
+
+| Failure | Cause | Fix |
+|---|---|---|
+| Windows: the test process crashed (access violation) | The runner has no OpenGL 3.3 driver. SDL returned a window with an OpenGL 1.1 context and `moderngl.create_context` crashed on it instead of raising, so `backend="auto"` could not fall back | **Runtime fix.** The context's version is read through SDL before moderngl touches it; below 3.3 the window is refused with `BackendError`, and `auto` falls back to the CPU renderer. Tests: a fake legacy driver for `gpu` and `auto`, and `auto` in a child process on the real driver |
+| macOS CI: two huge-circle tests drew nothing | The runner's OpenGL is Apple Software Renderer, whose clipper drops quads that reach far outside the window, even a 74 px circle in a 64x48 window | **Runtime fix.** The vertex shader clamps each quad, along the shape's own axes, to the visible area. Output on the Apple M4 is identical for 10,000 shapes. Test: Apple Software Renderer is opened directly on macOS |
+| mypy failed on Linux only | The EGL branch is skipped as unreachable on macOS, so its type error was invisible locally | Typed the call; CI checks Linux, macOS and Windows |
+| A GPU test ran without the `gpu` marker | Missing marker | Marked |
+| `test_pygame_check` failed on Windows | `PYTHONPATH` was joined with `:` | `os.pathsep` |
+| The one-window test failed on Mesa llvmpipe | The first window's legitimate fallback warning was treated as an error | The test checks only the refused second start |
+| Tests simulating a failure after a GPU window opened failed on Windows | No GPU window opens there | Marked `gpu` |
+| `precise_sleep` lateness on macOS CI (1.0 to 2.2 ms median, limit 1 ms) | Shared machines pause the process; it never woke early | 5 ms limit when `CI` is set; 1 ms elsewhere |
+| The capability probe ended the Windows job | Same OpenGL 1.1 crash, in the probe's own moderngl call | Each probe runs in a child process and reports `CRASHED` |
+
+What the hosted runners cannot verify: the GPU renderer on a real graphics card (Windows has no
+OpenGL 3.3, Linux and macOS use software rasterizers), vsync pacing, and HiDPI on Windows and
+Linux. The two hardware-GPU tests are skipped on every runner, with a warning annotation.
 
 ## Benchmarks
 
@@ -112,9 +137,11 @@ that is the price of sharp edges on that display and does not affect 1x displays
 
 ## Unresolved issues and documented exceptions
 
-1. **Windows and Linux are unverified**, and CI has never run. The Windows module lookup in
-   `platform/_sdl_native.py` (`EnumProcessModules`) has never been executed. Exception: documented
-   in PLATFORMS.md; no support is claimed.
+1. **Windows and Linux are unverified.** CI passes on both, but without GPU hardware: the GPU
+   renderer has never run on Windows, and on Linux only against a software rasterizer. The Windows
+   module lookup in `platform/_sdl_native.py` (`EnumProcessModules`) has run in CI only
+   indirectly, through the OpenGL version check. Exception: documented in PLATFORMS.md; no
+   support is claimed.
 2. **A vsynced GPU window does not advance while the display is asleep or locked.** Found when a
    test hung after a long idle period; `present()` returned immediately after waking the display
    and with `vsync=False`. This is how the driver's swap behaves, and the code cannot interrupt it.
@@ -125,7 +152,7 @@ that is the price of sharp edges on that display and does not affect 1x displays
 5. **Dependency lower bounds are tested on macOS with Python 3.10 only** (`pygame-ce>=2.5.2`,
    `moderngl>=5.10`); versions between those and the newest tested (pygame-ce 2.5.8 and 2.5.9, moderngl 5.13) have
    not run. The
-   `minimum-deps` CI job repeats the lower bounds on Linux once CI runs.
+   `minimum-deps` CI job repeats the lower bounds on Linux, and passes.
 6. **Memory grows 0.2 to 0.5 MiB per GPU window cycle**: the same Python-level retention inside
    `moderngl.create_context` exists before and after this phase; not fixed.
 7. **Immediate drawing is still about 4x retained cost per shape.**
@@ -139,8 +166,8 @@ that is the price of sharp edges on that display and does not affect 1x displays
 
 ## Recommended next steps
 
-1. Push, let the CI run, and fix whatever fails on Windows and Linux. Expect the first run to find
-   problems; the Windows library lookup and Xvfb OpenGL windows are the likeliest.
+1. ~~Push, let the CI run, and fix whatever fails on Windows and Linux.~~ Done: see "First CI
+   runs".
 2. Register a self-hosted Windows and a Linux machine with a real GPU, run the hardware validation
    workflow, and promote platforms in PLATFORMS.md only with those results.
 3. Investigate the per-cycle memory growth with a minimal moderngl reproduction and report upstream

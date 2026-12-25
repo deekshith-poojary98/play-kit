@@ -10,27 +10,54 @@ Raspberry Pi and the browser are out of scope for 0.x.
 
 | Platform | Status | What the claim rests on |
 |---|---|---|
-| macOS, Apple Silicon | **Verified** | Apple M4, macOS 26, built-in display at 2x: all 1,084 tests pass with `--require=gpu,window,hardware_gpu` |
+| macOS, Apple Silicon | **Verified** | Apple M4, macOS 26, built-in display at 2x: all 1,099 tests pass with `--require=gpu,window,hardware_gpu`. CI (no GPU hardware) also passes, see below |
 | macOS, Intel | Not verified | No Intel Mac was available. Nothing is claimed |
-| Windows 10 / 11 | **Not verified** | The window layer has Windows-specific code (finding SDL's DLL through `psapi`) that has never been run. CI jobs exist but have not run yet |
-| Linux desktop | **Not verified** | CI jobs exist (Xvfb and Mesa software rendering) but have not run yet. Even once they pass, that proves the OpenGL code path against a software rasterizer, not a real GPU |
+| Windows 10 / 11 | **Not verified** | CI passes on GitHub's Windows runners, which have no OpenGL 3.3 driver: logic, the CPU renderer and real windows are tested, the GPU renderer has never run on Windows. No vsync or HiDPI result |
+| Linux desktop | **Not verified** | CI passes: logic, real X11 windows under Xvfb, and the GPU renderer on Mesa llvmpipe, a *software* rasterizer. No real GPU, display, vsync or HiDPI result |
 
 The package metadata therefore lists only `Operating System :: MacOS`. Windows
-and Linux are added once their CI jobs pass, and a machine with real graphics
-hardware has run [hardware validation](#how-a-platform-becomes-verified).
+and Linux have passed their CI jobs; they are added once a machine with real
+graphics hardware has run [hardware validation](#how-a-platform-becomes-verified).
+
+## What CI has verified
+
+GitHub-hosted runners, on every push to `main`. None of them has GPU hardware,
+so CI never proves the GPU renderer on a real graphics card.
+
+| | Linux (x86_64) | Windows (x86_64) | macOS (arm64) |
+|---|---|---|---|
+| Logic and CPU renderer, Python 3.10 to 3.13 | pass | pass | pass |
+| Real windows (Python 3.10, 3.13) | pass, Xvfb | pass | pass |
+| GPU renderer | pass on Mesa llvmpipe (software) | not run: no OpenGL 3.3 | pass on Apple Software Renderer |
+| Lowest declared pygame-ce and moderngl | pass (Python 3.10) | not run | not run |
+| Vsync pacing and the hardware-GPU tests | skipped: no hardware GPU | skipped | skipped |
+
+What the first CI runs found and what was fixed:
+
+- **Windows without OpenGL 3.3 crashed.** SDL returned a window whose context
+  was OpenGL 1.1, and moderngl crashed the process (an access violation) instead
+  of raising, so `backend="auto"` could not fall back. Play-Kit now asks the
+  context for its version before moderngl touches it and refuses anything below
+  3.3, so `auto` falls back to the CPU renderer. That check uses the Windows
+  lookup of SDL's DLL (`psapi`), so its passing is also the first evidence that
+  the lookup works on Windows.
+- **Apple Software Renderer dropped off-screen shapes.** Its clipper discarded
+  shapes whose quad reached far outside the window (a 74 px circle in a 64x48
+  window could vanish). The GPU renderer now clamps each quad to the visible
+  area; output on the Apple M4 is unchanged.
 
 ### Python and dependencies
 
 | Python | pygame-ce | moderngl | Result (macOS, Apple Silicon) |
 |---|---|---|---|
-| 3.10 | 2.5.8 | 5.13 | all 1,084 tests pass |
-| 3.10 | 2.5.2 | 5.10.0 | all 1,084 tests pass (the lowest versions `pyproject.toml` allows) |
-| 3.11 | 2.5.9 | 5.13 | all 1,084 tests pass |
-| 3.12 | 2.5.9 | 5.13 | all 1,084 tests pass |
-| 3.13 | 2.5.9 | 5.13 | all 1,084 tests pass |
+| 3.10 | 2.5.8 | 5.13 | all 1,099 tests pass |
+| 3.10 | 2.5.2 | 5.10.0 | all 1,099 tests pass (the lowest versions `pyproject.toml` allows) |
+| 3.11 | 2.5.9 | 5.13 | all 1,099 tests pass |
+| 3.12 | 2.5.9 | 5.13 | all 1,099 tests pass |
+| 3.13 | 2.5.9 | 5.13 | all 1,099 tests pass |
 
-The lowest versions have been tested with Python 3.10 only. CI repeats them on
-Linux (the `minimum-deps` job).
+The lowest versions have been tested with Python 3.10 only, on macOS and in CI
+on Linux (the `minimum-deps` job).
 
 ## What has been verified on macOS (Apple Silicon)
 
@@ -67,7 +94,12 @@ accessibility permission.
   sleeping instead.
 - **`time.sleep` overshoots.** On macOS about 3 ms at a 16 ms request. Frame
   pacing sleeps for most of the interval, then spins for the last 1.5 ms. Sleep
-  granularity may be coarser on Windows; that has not been measured.
+  granularity may be coarser on Windows; that has not been measured. On shared
+  CI machines the process is paused for a millisecond or more at a time, so the
+  timing test there only checks for gross errors.
+- **No OpenGL 3.3** (for example a Windows machine with only Microsoft's
+  built-in OpenGL driver): `backend="auto"` uses the CPU renderer with a
+  `BackendFallbackWarning`; `backend="gpu"` raises `BackendError`.
 - **Refresh rate** comes from SDL's report for the window's display (macOS
   reports 60 Hz for the built-in display used here). Variable refresh rates are
   not understood.

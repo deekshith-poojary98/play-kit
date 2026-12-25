@@ -27,7 +27,8 @@
 - CI separated into quality, headless and CPU, GPU on a software rasterizer,
   lowest-declared-dependencies, and real-window jobs, plus a manual
   hardware-validation workflow. Every job has a timeout, and a kind of test
-  that was skipped entirely raises a warning annotation.
+  that was skipped entirely raises a warning annotation. The type check runs
+  for Linux, macOS and Windows.
 - `docs/PLATFORMS.md`: what is verified and what is not.
 
 ### Changed
@@ -41,8 +42,9 @@
 - Closed renderers raise `pk.LifecycleError`; backend exceptions are wrapped in
   `pk.BackendError`.
 - Only macOS is listed in the package classifiers until Windows and Linux are
-  verified. Python 3.10 to 3.13 are listed; each has passed the full suite on
-  macOS, as have the lowest declared pygame-ce (2.5.2) and moderngl (5.10).
+  verified on real graphics hardware; their CI passes. Python 3.10 to 3.13 are
+  listed; each has passed the full suite on macOS, as have the lowest declared
+  pygame-ce (2.5.2) and moderngl (5.10).
 
 ### Fixed
 
@@ -52,6 +54,13 @@
   0.13 ms in `bench_micro`).
 - Rotation of `nan` or infinity no longer poisons a draw list.
 - A failed GPU initialization releases what it had created.
+- On a machine without OpenGL 3.3 (found on Windows CI), opening a GPU window
+  crashed the process inside moderngl. The context's version is now checked
+  first, so `backend="auto"` falls back to the CPU renderer and
+  `backend="gpu"` raises `BackendError`.
+- Shapes extending far outside the window could disappear on Apple's software
+  OpenGL renderer (found on macOS CI). The GPU renderer clamps each shape's
+  quad to the visible area; output elsewhere is unchanged.
 - Closing the window by its close button, as well as quitting, stops the app.
 - The "120 Hz display" figures in earlier docs were wrong; SDL reports 60 Hz.
 
