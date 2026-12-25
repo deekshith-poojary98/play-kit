@@ -44,7 +44,9 @@ def difference(a: bytes, i: int, b: bytes, j: int) -> int:
     return max(abs(a[i] - b[j]), abs(a[i + 1] - b[j + 1]), abs(a[i + 2] - b[j + 2]))
 
 
-def unexplained_pixels(a: bytes, b: bytes) -> list[tuple[int, int]]:
+def unexplained_pixels(
+    a: bytes, b: bytes, width: int = WIDTH, height: int = HEIGHT
+) -> list[tuple[int, int]]:
     """Pixels of ``a`` whose color ``b`` doesn't produce within one pixel.
 
     A pixel is explained when each channel lies within the range of that channel
@@ -53,15 +55,15 @@ def unexplained_pixels(a: bytes, b: bytes) -> list[tuple[int, int]]:
     or a shape of the wrong size does not.
     """
     bad = []
-    for y in range(HEIGHT):
-        for x in range(WIDTH):
-            i = (y * WIDTH + x) * 4
+    for y in range(height):
+        for x in range(width):
+            i = (y * width + x) * 4
             if difference(a, i, b, i) <= COLOR_TOLERANCE:
                 continue
             around = [
-                (ny * WIDTH + nx) * 4
-                for ny in range(max(0, y - 1), min(HEIGHT, y + 2))
-                for nx in range(max(0, x - 1), min(WIDTH, x + 2))
+                (ny * width + nx) * 4
+                for ny in range(max(0, y - 1), min(height, y + 2))
+                for nx in range(max(0, x - 1), min(width, x + 2))
             ]
             for channel in range(3):
                 values = [b[j + channel] for j in around]
