@@ -536,6 +536,7 @@ def test_drawing_uses_logical_coordinates_whatever_the_pixel_scale(backend: str)
 # Backend selection with real windows ---------------------------------------------------
 
 
+@pytest.mark.gpu
 def test_a_gpu_failure_falls_back_to_the_cpu_with_a_warning_and_no_leak(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -553,6 +554,7 @@ def test_a_gpu_failure_falls_back_to_the_cpu_with_a_warning_and_no_leak(
     ensure_available()
 
 
+@pytest.mark.gpu
 def test_an_explicit_gpu_request_that_fails_raises_instead_of_falling_back(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
