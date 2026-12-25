@@ -1,0 +1,279 @@
+/* Colors come from Play-Kit itself: the default window background (#111318),
+   the floor in the README example (#2a3340), and its orange ball. */
+
+:root {
+  --pk-ink: #111318;
+  --pk-floor: #2a3340;
+  --pk-orange: #f08a24;
+  --pk-orange-dark: #c96a0e;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--pk-ink);
+  --md-primary-fg-color--light: var(--pk-floor);
+  --md-primary-fg-color--dark: #000;
+  --md-accent-fg-color: var(--pk-orange-dark);
+  --md-typeset-a-color: var(--pk-orange-dark);
+  --md-default-bg-color: #fbfaf7;
+  --md-code-bg-color: #f1efe9;
+  --pk-rule: #e3e0d8;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 225;
+  --md-primary-fg-color: var(--pk-ink);
+  --md-primary-fg-color--light: var(--pk-floor);
+  --md-primary-fg-color--dark: #000;
+  --md-accent-fg-color: var(--pk-orange);
+  --md-typeset-a-color: var(--pk-orange);
+  --md-default-bg-color: #16181e;
+  --md-code-bg-color: #1d2029;
+  --pk-rule: #2a2e38;
+}
+
+.md-header,
+.md-tabs {
+  background-color: var(--pk-ink);
+}
+
+.md-header {
+  box-shadow: none;
+  border-bottom: 1px solid #22262f;
+}
+
+.md-header__topic:first-child {
+  font-weight: 700;
+}
+
+/* Typography */
+.md-typeset {
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+
+.md-typeset h1 {
+  font-weight: 700;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset h2 {
+  font-weight: 600;
+  margin-top: 2em;
+}
+
+.md-typeset a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.18em;
+}
+
+.md-typeset a:hover {
+  text-decoration-color: currentColor;
+}
+
+.md-typeset .headerlink,
+.md-typeset .md-button,
+.md-typeset .tabbed-labels a {
+  text-decoration: none;
+}
+
+/* Code and tables: flat, bordered, square-ish */
+.md-typeset pre > code {
+  border: 1px solid var(--pk-rule);
+  border-radius: 3px;
+}
+
+.md-typeset table:not([class]) {
+  border: 1px solid var(--pk-rule);
+  border-radius: 3px;
+  box-shadow: none;
+  font-size: 0.75rem;
+}
+
+.md-typeset table:not([class]) th {
+  font-weight: 600;
+  border-bottom: 2px solid var(--pk-rule);
+}
+
+.md-typeset blockquote {
+  border-left: 3px solid var(--pk-orange);
+  color: var(--md-default-fg-color--light);
+}
+
+/* ---------- Landing page ---------- */
+
+.pk-lede {
+  font-size: 1.05rem;
+  max-width: 36rem;
+  color: var(--md-default-fg-color--light);
+  margin-top: -0.6em;
+}
+
+/* Two columns of equal height. The right one (tabs-height gap + window) sets the row
+   height; the code panel fills exactly the space beside the window and scrolls inside. */
+.pk-example {
+  --pk-tabs-h: 2.4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: stretch;
+  margin: 1.6rem 0 0.4rem;
+}
+
+.pk-example > div:first-child {
+  position: relative;
+  min-width: 0;
+}
+
+.pk-example .tabbed-set {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pk-example .tabbed-labels {
+  flex: none;
+  height: var(--pk-tabs-h);
+}
+
+.pk-example .tabbed-content {
+  flex: 1;
+  min-height: 0;
+}
+
+.pk-example .tabbed-block {
+  height: 100%;
+}
+
+.pk-example .highlight {
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pk-rule);
+  border-radius: 3px;
+  background: var(--md-code-bg-color);
+  overflow: hidden;
+}
+
+.pk-example .highlight .filename {
+  flex: none;
+}
+
+.pk-example .highlight pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+
+.pk-example .highlight pre > code {
+  border: 0;
+  border-radius: 0;
+  min-height: 100%;
+}
+
+.pk-window {
+  border: 1px solid var(--pk-rule);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--pk-ink);
+}
+
+.pk-stage {
+  margin-top: var(--pk-tabs-h);
+}
+
+.pk-window__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  background: #2a2d35;
+  position: relative;
+}
+
+.pk-window__bar span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+
+.pk-window__bar span:nth-child(2) {
+  background: #febc2e;
+}
+
+.pk-window__bar span:nth-child(3) {
+  background: #28c840;
+}
+
+.pk-window__title {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  line-height: 22px;
+  font-size: 0.6rem;
+  font-weight: 500;
+  color: #9aa0ab;
+  pointer-events: none;
+}
+
+.pk-window canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  cursor: crosshair;
+  outline: none;
+}
+
+.pk-window:focus-within {
+  border-color: var(--pk-orange);
+}
+
+.pk-example .tabbed-labels > label {
+  font-size: 0.72rem;
+}
+
+.pk-example .highlight .filename {
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.md-typeset ul.pk-facts {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.md-typeset ul.pk-facts li {
+  list-style: none;
+  margin: 0;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--pk-rule);
+}
+
+.md-typeset ul.pk-facts li p {
+  margin: 0;
+}
+
+.md-typeset ul.pk-facts li:last-child {
+  border-bottom: 1px solid var(--pk-rule);
+}
+
+@media (max-width: 760px) {
+  .pk-example {
+    grid-template-columns: 1fr;
+  }
+
+  .pk-stage {
+    margin-top: 0;
+    order: -1;
+  }
+
+  .pk-example > div:first-child {
+    height: 26rem;
+  }
+}

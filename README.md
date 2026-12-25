@@ -53,6 +53,7 @@ Then read **[Getting started](docs/getting-started.md)** and run the examples:
 python examples/01_drawing.py
 python examples/02_bouncing_ball.py
 python examples/03_keyboard_and_mouse.py
+python examples/04_particles.py
 ```
 
 ## Status: 0.1 in development
