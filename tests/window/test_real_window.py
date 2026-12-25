@@ -15,8 +15,10 @@ that needs a person, or an automation tool with accessibility permissions.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import warnings
 from collections.abc import Callable
 
 import pytest
@@ -196,16 +198,57 @@ def test_a_second_window_is_refused_with_a_clear_error(backend: str) -> None:
 def test_the_refusal_is_not_reported_as_a_gpu_fallback() -> None:
     first, second = make_app("auto"), make_app("auto")
     outcome: list[BaseException] = []
+    during_refusal: list[warnings.WarningMessage] = []
 
     def try_second() -> None:
-        try:
-            second.start()
-        except pk.LifecycleError as exc:
-            outcome.append(exc)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                second.start()
+            except pk.LifecycleError as exc:
+                outcome.append(exc)
+        during_refusal.extend(caught)
 
     script(first, {2: try_second}, last=4)
-    first.start()  # BackendFallbackWarning is an error in this suite: none may be raised
+    with warnings.catch_warnings():
+        # A machine whose only OpenGL is a software rasterizer legitimately warns when the
+        # first window opens; only the refused second start is under test.
+        warnings.simplefilter("ignore", pk.BackendFallbackWarning)
+        first.start()
     assert len(outcome) == 1
+    assert not [w for w in during_refusal if issubclass(w.category, pk.BackendFallbackWarning)]
+
+
+AUTO_PROGRAM = """
+import warnings
+import play_kit as pk
+warnings.simplefilter("ignore", pk.BackendFallbackWarning)
+app = pk.create_app(120, 90, backend="auto", vsync=False)
+app.on_update(lambda frame: app.stop() if frame.number >= 2 else None)
+app.start()
+print("backend:", app.backend.kind)
+"""
+
+
+def test_auto_backend_ends_cleanly_whatever_the_opengl_driver_is() -> None:
+    """A machine with no usable OpenGL 3.3 must fall back to the CPU renderer, not crash.
+
+    Run in a child process: a native crash (as opposed to an exception) would otherwise
+    end the whole test session without saying which test caused it.
+    """
+    environment = {k: v for k, v in os.environ.items() if k != "PLAY_KIT_BACKEND"}
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-c", AUTO_PROGRAM],
+        capture_output=True,
+        text=True,
+        timeout=45,
+        env=environment,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"the process ended with code {result.returncode}\n{result.stdout}\n{result.stderr}"
+    )
+    assert result.stdout.strip().splitlines()[-1] in ("backend: gpu", "backend: cpu")
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

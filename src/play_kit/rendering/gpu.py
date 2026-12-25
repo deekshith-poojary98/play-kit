@@ -111,8 +111,9 @@ def standalone_context() -> Any:
     except Exception as first:
         if not sys.platform.startswith("linux"):
             raise
+        egl: dict[str, Any] = {"backend": "egl"}  # a context setting, which moderngl's hints omit
         try:
-            return moderngl.create_standalone_context(require=330, backend="egl")
+            return moderngl.create_standalone_context(require=330, **egl)
         except Exception:
             raise first from None
 

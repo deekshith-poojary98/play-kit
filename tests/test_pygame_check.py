@@ -7,6 +7,7 @@ fake each situation, in a subprocess where a whole fake package is needed.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import textwrap
@@ -70,7 +71,10 @@ def run_with_fake_pygame(tmp_path: Path, package_source: str, program: str) -> s
         [sys.executable, "-c", textwrap.dedent(program)],
         capture_output=True,
         text=True,
-        env={"PYTHONPATH": f"{tmp_path}:{Path(__file__).parents[1] / 'src'}", "PATH": "/usr/bin"},
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join([str(tmp_path), str(Path(__file__).parents[1] / "src")]),
+        },
         check=False,
     )
     return result.stdout + result.stderr

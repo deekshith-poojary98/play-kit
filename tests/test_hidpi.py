@@ -62,6 +62,7 @@ def test_a_shape_sits_at_its_logical_position(backend: str, scale: float) -> Non
     assert result.pixel(int(24 * scale), int(20 * scale)) == pk.Color(0, 0, 0)
 
 
+@pytest.mark.gpu
 def test_edges_stay_one_physical_pixel_wide_on_the_gpu() -> None:
     # Antialiasing is in physical pixels: at 2x a straight edge still ramps over 1 pixel.
     app = pk.create_app(W, H, background="black")
