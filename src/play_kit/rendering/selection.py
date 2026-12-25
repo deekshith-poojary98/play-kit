@@ -7,7 +7,7 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, TypeVar
 
-from ..errors import BackendError, BackendFallbackWarning
+from ..errors import BackendError, BackendFallbackWarning, LifecycleError
 from .backend import BackendInfo, BackendPreference, RenderBackend
 
 if TYPE_CHECKING:
@@ -42,17 +42,26 @@ def resolve_preference(requested: str) -> BackendPreference:
 
 
 def open_window(
-    width: int, height: int, title: str, requested: str
+    width: int, height: int, title: str, requested: str, *, vsync: bool = True
 ) -> tuple[Window, RenderBackend, BackendInfo]:
-    """Open a window with the best renderer allowed by ``requested``."""
-    from ..platform.sdl import SDLWindow
+    """Open a window with the best renderer allowed by ``requested``.
+
+    Importing the platform layer verifies pygame-ce first, and a second window
+    is refused before any renderer is tried, so neither can look like (or
+    trigger) a GPU fallback.
+    """
+    from ..platform.sdl import SDLWindow, ensure_available
+
+    ensure_available()
 
     def open_gpu() -> tuple[Window, RenderBackend]:
         from .gpu import OpenGLBackend
 
-        window = SDLWindow(width, height, title, opengl=True)
+        window = SDLWindow(width, height, title, opengl=True, vsync=vsync)
         try:
-            return window, OpenGLBackend.for_window(width, height)
+            backend = OpenGLBackend.for_window(width, height)
+            window.adopt_pixel_size(backend.pixel_size)
+            return window, backend
         except BaseException:
             window.close()
             raise
@@ -60,8 +69,8 @@ def open_window(
     def open_cpu() -> tuple[Window, RenderBackend]:
         from .cpu import SoftwareBackend
 
-        window = SDLWindow(width, height, title, opengl=False)
-        return window, SoftwareBackend(window.surface)
+        window = SDLWindow(width, height, title, opengl=False, vsync=vsync)
+        return window, SoftwareBackend(window.surface, scale=window.pixel_scale)
 
     def close(window: Window, backend: RenderBackend) -> None:
         backend.close()
@@ -70,18 +79,23 @@ def open_window(
     return _select(resolve_preference(requested), open_gpu, open_cpu, close)
 
 
-def open_offscreen(width: int, height: int, requested: str) -> tuple[RenderBackend, BackendInfo]:
-    """Create a renderer that draws into an image instead of a window."""
+def open_offscreen(
+    width: int, height: int, requested: str, *, scale: float = 1.0
+) -> tuple[RenderBackend, BackendInfo]:
+    """Create a renderer that draws into an image instead of a window.
+
+    ``scale`` is the number of image pixels per logical pixel.
+    """
 
     def open_gpu() -> tuple[None, RenderBackend]:
         from .gpu import OpenGLBackend
 
-        return None, OpenGLBackend.offscreen(width, height)
+        return None, OpenGLBackend.offscreen(width, height, scale=scale)
 
     def open_cpu() -> tuple[None, RenderBackend]:
         from .cpu import SoftwareBackend
 
-        return None, SoftwareBackend.offscreen(width, height)
+        return None, SoftwareBackend.offscreen(width, height, scale=scale)
 
     _, backend, info = _select(
         resolve_preference(requested), open_gpu, open_cpu, lambda _, b: b.close()
@@ -100,6 +114,8 @@ def _select(
 
     try:
         opened = open_gpu()
+    except LifecycleError:
+        raise  # a usage error, not a reason to try another renderer
     except Exception as exc:
         if preference == "gpu":
             raise BackendError(
