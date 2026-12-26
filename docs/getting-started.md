@@ -112,6 +112,29 @@ app.start()
   suggesting the right one.
 - The mouse: `app.mouse.x`, `app.mouse.y`, `is_down("left" | "middle" | "right")`.
 
+## 4. Images and sprites
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, "Sprite")
+pixels = bytes([40, 160, 255, 255]) * (24 * 24)
+player = app.add(pk.Sprite(pk.Image.from_bytes(pixels, 24, 24), 400, 300, scale=3))
+
+
+@app.on_update
+def update(frame):
+    if app.keyboard.is_down("right"):
+        player.x += 200 * frame.dt
+
+
+app.start()
+```
+
+`pk.load_image("player.png")` loads a file. `canvas.image(image, x, y)` draws an
+image for one frame. A `Sprite` stays on screen and can move, rotate, scale, and
+flip. Details are in [Images and sprites](images-and-sprites.md).
+
 ## Which renderer am I using?
 
 Play-Kit draws on the GPU when your computer has a working graphics driver and

@@ -216,7 +216,10 @@ pip install -e path/to/play-kit
 
 ## Read next
 
-- [Getting started](getting-started.md): install, draw, animate, interact, test
+- [Getting started](getting-started.md): install, draw, animate, interact, images, test
+- [Images and sprites](images-and-sprites.md): load, draw, and move images
+- [API reference](api.md): public names and defaults
+- [Troubleshooting](troubleshooting.md)
 - [API design](API_DESIGN.md): the public API and the reasoning behind it
 - [Architecture](ARCHITECTURE.md): layers, lifecycle, decision records, risks
 - [Rendering design](RENDERING_DESIGN.md): the GPU and CPU renderers

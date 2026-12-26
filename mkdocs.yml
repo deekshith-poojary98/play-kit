@@ -63,7 +63,11 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Getting started: getting-started.md
+  - Guide:
+      - Getting started: getting-started.md
+      - Images and sprites: images-and-sprites.md
+      - API reference: api.md
+      - Troubleshooting: troubleshooting.md
   - Design:
       - API design: API_DESIGN.md
       - Architecture: ARCHITECTURE.md

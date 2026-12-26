@@ -54,22 +54,27 @@ python examples/01_drawing.py
 python examples/02_bouncing_ball.py
 python examples/03_keyboard_and_mouse.py
 python examples/04_particles.py
+python examples/05_images.py
+python examples/06_sprites.py
+python examples/07_catch_the_star.py
 ```
 
 ## Status: 0.1 in development
 
 Works today: windows, circles and rectangles (fill, outline, rotation,
-transparency), persistent objects and immediate drawing, layers and scene
-switching, frame-rate-independent updates, keyboard and mouse input, GPU and
-CPU renderers with automatic selection, headless testing.
+transparency), images and sprites, persistent objects and immediate drawing,
+layers and scene switching, frame-rate-independent updates, keyboard and mouse
+input, GPU and CPU renderers with automatic selection, headless testing.
 
 Also works: vsync (`pk.create_app(vsync=False)` to turn it off), HiDPI
 rendering with coordinates that stay in logical pixels, `app.display` (real
 size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
 a second window, and a broken pygame installation.
 
-Not yet: text, images/sprites, lines/polygons, audio, input event callbacks,
-resizable and fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+Not yet: text, lines and polygons, audio, input event callbacks, resizable and
+fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+
+Full documentation: https://deekshith-poojary98.github.io/play-kit/
 
 ### Platform support
 
@@ -111,7 +116,10 @@ programs.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, draw, animate, interact, test
+- [Getting started](docs/getting-started.md): install, draw, animate, interact, images, test
+- [Images and sprites](docs/images-and-sprites.md): load, draw, scale, and unload images
+- [API reference](docs/api.md): public names and defaults
+- [Troubleshooting](docs/troubleshooting.md)
 - [API design](docs/API_DESIGN.md): the public API and the reasoning behind it
 - [Architecture](docs/ARCHITECTURE.md): layers, lifecycle, decision records, risks
 - [Rendering design](docs/RENDERING_DESIGN.md): the GPU and CPU renderers

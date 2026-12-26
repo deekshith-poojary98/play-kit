@@ -19,7 +19,11 @@
 
 ## The v0.1 public API
 
-```python
+This sketch names the public calls. It is not a runnable program. Runnable
+programs are in the [getting started](getting-started.md) guide and in
+`examples/`.
+
+```text
 import play_kit as pk
 
 app = pk.create_app(width=800, height=600, title="Play-Kit",
@@ -52,6 +56,7 @@ ball.contains(x, y)
 canvas.background("#101820")
 canvas.circle(x, y, radius, fill=..., outline=..., outline_width=..., opacity=...)
 canvas.rectangle(x, y, width, height, fill=..., rotation=..., ...)
+canvas.image(image, x, y, scale=...)             # image or path, this frame only
 canvas.draw(obj, ...)                            # draw existing objects once
 
 # Input
@@ -90,17 +95,34 @@ Use `app.scene = ...` to switch between scenes in one window.
 
 Exceptions: `pk.PlayKitError` is the base of `ColorError` (also a `ValueError`),
 `InputError` (also `ValueError`), `BackendError` and `LifecycleError` (also
-`RuntimeError`). Invalid sizes raise `ValueError`, wrong types `TypeError`.
-`pk.BackendFallbackWarning` reports a GPU-to-CPU fallback.
+`RuntimeError`), and `ResourceError` (also `OSError`). A missing image file is
+also a `FileNotFoundError`. Invalid sizes raise `ValueError`, wrong types
+`TypeError`. `pk.BackendFallbackWarning` reports a GPU-to-CPU fallback.
 
 ### Testing support (provisional)
 
 ```python
-from play_kit.testing import run_headless, key_down, key_up, mouse_down
+import play_kit as pk
+from play_kit.testing import key_down, key_up, run_headless
 
-result = run_headless(app, frames=60, dt=1/60, backend="cpu",
-                      events={0: [key_down("right")], 30: [key_up("right")]})
-result.pixel(400, 300)   # pk.Color of the last frame
+app = pk.create_app(800, 600)
+ball = app.add(pk.Circle(100, 300, 25, fill="orange"))
+
+
+@app.on_update
+def update(frame):
+    if app.keyboard.is_down("right"):
+        ball.x += 180 * frame.dt
+
+
+result = run_headless(
+    app,
+    frames=60,
+    dt=1 / 60,
+    backend="cpu",
+    events={0: [key_down("right")], 30: [key_up("right")]},
+)
+print(round(ball.x), result.pixel(190, 300))
 ```
 
 `play_kit.testing` may change before 1.0.
@@ -114,7 +136,7 @@ result.pixel(400, 300)   # pk.Color of the last frame
 | `app.input.is_down("left")` | `app.keyboard.is_down("left")`, `app.mouse.is_down("left")` | `"left"` is both an arrow key and a mouse button. Separate devices make every name unambiguous and leave room for `app.gamepads`. |
 | `canvas.rectangle(x=100, y=100, ...)` at its corner | `x, y` is the center, like every other object | One rule for all shapes; rotation and alignment are consistent. `left`/`top` cover edge alignment. |
 | `ball.x += 3` | `ball.x += 180 * frame.dt` taught everywhere | Per-frame steps change speed with the frame rate; `dt` is the habit we teach from the first animation. (`+= 3` still works.) |
-| `app.load_sprite("player.png")` | Not in 0.1 | Images/sprites are the next milestone. They will be `pk.Visual` objects (`pk.Image`), so `position`, `move`, `rotation`, `contains`, `app.add` all apply unchanged. |
+| `app.load_sprite("player.png")` | `pk.load_image("player.png")` and `pk.Sprite` | Loading does not need a running app. `Image` is pixels, not a visual. A `Sprite` is the visual: `position`, `move`, `rotation`, `contains`, and `app.add` work as they do for shapes. Draw once with `canvas.image(...)`. |
 
 ## Conventions for future API
 

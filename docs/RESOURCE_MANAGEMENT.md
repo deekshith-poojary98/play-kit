@@ -1,8 +1,19 @@
 # Resource management design
 
-Status: **design only** (Phase 2.5). Nothing here is implemented. Images, text
-and audio are Phase 3+ work; this document fixes the rules they must follow so
-that they arrive without breaking backend independence.
+Status: **images are implemented.** Text and audio are not. The rules below
+still describe the design. Where the implementation differs, the current
+behavior is called out.
+
+Current image behavior:
+
+- `pk.load_image(path)` works before `app.start()` and returns a `pk.Image`.
+- The same live file returns the same image. The cache key is the file's
+  device, inode, size, and modification time, not the path string alone.
+- `image.unload()` drops renderer copies. The image stays usable.
+- The CPU renderer copies pixels with `pygame.image.frombytes`. It does not
+  view the image buffer with `frombuffer`.
+- `pk.Font`, async loading, preload, and texture-budget eviction are not
+  implemented.
 
 ## 1. Goals and non-negotiables
 
@@ -29,7 +40,7 @@ that they arrive without breaking backend independence.
 | `pk.Font` (public) | the user | font file data, size, a glyph atlas (`Image`) grown on demand | same |
 | `ResourceId` (internal) | `Image` | process-unique integer | same as its image |
 | GPU texture (internal) | the renderer's `TextureCache` | backend object created from the image's pixels | until evicted, the image dies, or the renderer closes |
-| CPU surface (internal) | the CPU renderer's cache | a pygame `Surface` that **views** the image's `bytes` (no copy) | same |
+| CPU surface (internal) | the CPU renderer's cache | a pygame `Surface` copied from the image's `bytes` | same |
 
 Rules:
 
@@ -102,16 +113,17 @@ pk.load_image(path) -> Image
   context is current.
 - At the start of every `render`, the renderer drains the queue and releases
   the matching cached textures/surfaces.
-- Optional explicit control for advanced users: `image.unload()` drops cached
-  GPU copies immediately (the image stays usable and re-uploads on next use).
+- Optional explicit control for advanced users: `image.unload()` asks every
+  open renderer to drop its copies before the next frame. The image stays
+  usable and uploads again on the next draw.
 
 ## 6. Caching and duplicate loads
 
-- **Load cache:** `load_image` keeps a `WeakValueDictionary` keyed by
-  `(resolved path, file size, modification time)`. Loading the same file twice
-  returns the **same** `Image` while one is alive, so there is never a second
-  decode or a second texture. When all references are dropped the entry
-  disappears by itself; there is nothing to clear. `load_image(path,
+- **Load cache:** `load_image` keeps a weak cache keyed by the file's device,
+  inode, size, and modification time. If the filesystem has no inode, the key
+  falls back to the normalized path, size, and modification time. Loading the
+  same file twice returns the **same** `Image` while one is alive. When all
+  references are dropped the entry disappears by itself. `load_image(path,
   cache=False)` forces a fresh, independent image.
 - **Texture cache:** per renderer, `ResourceId -> (version, backend object,
   last_used_frame, bytes)`. A version mismatch re-uploads.
@@ -131,7 +143,7 @@ For a W x H image:
 | encoded file bytes | file size | transient, freed after decoding |
 | decoded RGBA8 pixels in `Image` | 4·W·H | yes: source of truth for upload, CPU rendering, context restore, pixel-exact collision |
 | GPU texture | 4·W·H (driver-managed) | yes, GPU renderer only |
-| CPU renderer surface | 0 extra | `pygame.image.frombuffer` views the image's bytes (verified to share memory) |
+| CPU renderer surface | 4·W·H | The current CPU renderer copies the pixels with `frombytes`. The earlier `frombuffer` view was rejected because a surface must not alias image memory |
 
 - No other copies are allowed. In particular, the CPU renderer must not
   `convert()` images into new surfaces each frame, and premultiplication
@@ -168,7 +180,7 @@ lazily.**
 | Event | Detection | Action |
 |---|---|---|
 | Window recreated (future fullscreen toggle, resize to new context) | the platform layer knows | close old renderer (releasing everything), open new one; images re-upload on use |
-| Runtime fallback GPU -> CPU | renderer start or draw fails | new CPU renderer; images are viewed from their bytes |
+| Runtime fallback GPU -> CPU | renderer start or draw fails | new CPU renderer; images are copied from their bytes |
 | Device reset (Windows driver timeout, eGPU unplug) | `GL_ARB_robustness` reset status or a failing draw | drop caches without calling GL (objects are already gone), recreate context, continue |
 | Two renderers at once (tests, tools) | n/a | each has its own cache; images are shared |
 
@@ -189,16 +201,15 @@ plain CPU data and remain valid for the next `app.start()`. Finalizers that
 run after the renderer is closed, or at interpreter exit, only enqueue an
 integer and never call into GL or SDL.
 
-## 11. What this asks of the existing code (when Phase 3 implements it)
+## 11. What the implementation did
 
-- `DrawList`: add the resource table and `KIND_IMAGE`; shapes unchanged.
-- `RenderBackend`: no new public method; `render` gains the cache logic,
-  `close` releases caches.
-- GPU renderer: a second fragment path (sample texture * tint) selected by
-  kind, draw split into texture runs, blend state set per pass rather than once
-  at start-up.
-- CPU renderer: blit (and rotate/scale) surfaces viewed from image bytes, using
-  the same premultiplied compositing it uses for translucent shapes.
-- Parity tests for images on both renderers, plus lifetime tests (image
-  dropped -> texture released; renderer closed -> image still usable; same file
-  loaded twice -> one decode).
+- `DrawList` gained image records (`KIND_IMAGE`) and an image table. Shape
+  records are unchanged.
+- `RenderBackend` has no new public method. Each renderer caches copies and
+  `close` releases them.
+- GPU renderer: a second fragment path samples the texture and multiplies by
+  the tint. Consecutive records that share an image are drawn together.
+- CPU renderer: copies image bytes into a surface, then blits, rotates, and
+  scales that surface with the same premultiplied compositing used for shapes.
+- Parity tests for images on both renderers, plus lifetime tests, are in the
+  suite.

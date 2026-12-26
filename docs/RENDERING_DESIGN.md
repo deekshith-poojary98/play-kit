@@ -16,15 +16,17 @@ runs the simulation, traverses the scene and packs the draw list; the GPU
 rasterizes and blends. Benchmarks report both halves separately.
 
 What v0.1 does **not** do: mix renderers within one frame, or move work between
-CPU and GPU dynamically. The next genuinely hybrid step is planned with text and
-images, where glyphs and image data are decoded/rasterized on the CPU, cached as
-GPU textures, and drawn by the GPU, with the CPU renderer blitting the same
-cached CPU-side bitmaps. Further per-workload routing will be added only where a
+CPU and GPU dynamically. Images are decoded on the CPU, then cached as GPU
+textures or CPU surfaces and drawn by the active renderer. Text is not
+implemented yet. Further per-workload routing will be added only where a
 benchmark shows a win.
 
 ## The draw list (the contract)
 
-Every frame is a `DrawList`: a clear color and N shape records of 16 float32:
+Every frame is a `DrawList`: a clear color and N records of 16 float32.
+Circles and rectangles use this layout. Image records reuse the same stride
+with a different kind and source rectangle; see the draw-list module. Shape
+records:
 
 | floats | meaning |
 |---|---|
@@ -47,9 +49,9 @@ record is written, once, for every renderer. Records are packed with
 `struct.pack_into` into a reusable `bytearray`, so steady-state frames allocate
 nothing for the list itself.
 
-**Extending it.** Textured content will add *runs*: consecutive records that
-share a pipeline and texture. The record layout above remains the shape
-pipeline's layout. Objects never see any of this.
+**Images.** An image record keeps the same 16-float stride. Consecutive records
+that share an image can be drawn together. The shape layout above is unchanged.
+Objects never see any of this. Text is not implemented yet.
 
 ## GPU renderer
 

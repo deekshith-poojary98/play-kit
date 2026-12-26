@@ -27,8 +27,9 @@ Each item ships with tests on both renderers, docs, and an example.
 
 1. **Text**: `pk.Text` / `canvas.text`; bundled default font; CPU-rasterized
    glyphs cached as GPU textures. Introduces textured runs in the draw list.
-2. **Images and sprites**: `pk.Image` / `app.load_image(path)`; texture cache
-   keyed by path; same `Visual` behaviour (position, rotation, opacity, contains).
+2. **Images and sprites**: done. `pk.load_image(path)`, `pk.Image`, and
+   `pk.Sprite`. A sprite is a `Visual` (position, rotation, opacity, contains).
+   An image is pixels; draw it with `canvas.image` or a sprite.
 3. **Lines and polygons**: `pk.Line`, `pk.Polygon` and canvas equivalents.
 4. **Event callbacks**: `@app.on_key_press`, `@app.on_mouse_press`, etc.,
    alongside the existing polling API.

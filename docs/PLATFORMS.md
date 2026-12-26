@@ -10,7 +10,7 @@ Raspberry Pi and the browser are out of scope for 0.x.
 
 | Platform | Status | What the claim rests on |
 |---|---|---|
-| macOS, Apple Silicon | **Verified** | Apple M4, macOS 26, built-in display at 2x: all 1,099 tests pass with `--require=gpu,window,hardware_gpu`. CI (no GPU hardware) also passes, see below |
+| macOS, Apple Silicon | **Verified** | Apple M4, macOS 26, built-in display at 2x: the full suite passes locally with `--require=gpu,window,hardware_gpu`. The accepted M3.1 commit `c8a13d9` also passed CI. CI has no GPU hardware, see below |
 | macOS, Intel | Not verified | No Intel Mac was available. Nothing is claimed |
 | Windows 10 / 11 | **Not verified** | CI passes on GitHub's Windows runners, which have no OpenGL 3.3 driver: logic, the CPU renderer and real windows are tested, the GPU renderer has never run on Windows. No vsync or HiDPI result |
 | Linux desktop | **Not verified** | CI passes: logic, real X11 windows under Xvfb, and the GPU renderer on Mesa llvmpipe, a *software* rasterizer. No real GPU, display, vsync or HiDPI result |
@@ -32,9 +32,13 @@ so CI never proves the GPU renderer on a real graphics card.
 | Lowest declared pygame-ce and moderngl | pass (Python 3.10) | not run | not run |
 | Vsync pacing and the hardware-GPU tests | skipped: no hardware GPU | skipped | skipped |
 
-Source: run [51789097982](https://github.com/deekshith-poojary98/play-kit/actions/runs/51789097982)
-on commit `20b6a5c`, all 22 jobs passed. It is the first run in which every job ran: on `f66362a`
-the macOS Python 3.10 real-window job was cancelled twice before any step.
+Source for the current milestone: run
+[51856115890](https://github.com/deekshith-poojary98/play-kit/actions/runs/51856115890)
+on commit `c8a13d9`. All 22 jobs passed, including the Windows headless jobs.
+Those Windows runners still have no OpenGL 3.3 driver, so the run does not
+validate the GPU renderer on Windows hardware. An earlier run,
+[51789097982](https://github.com/deekshith-poojary98/play-kit/actions/runs/51789097982)
+on commit `20b6a5c`, was the first in which every Phase 2.6 job ran.
 
 What the first CI runs found and what was fixed:
 
@@ -54,11 +58,7 @@ What the first CI runs found and what was fixed:
 
 | Python | pygame-ce | moderngl | Result (macOS, Apple Silicon) |
 |---|---|---|---|
-| 3.10 | 2.5.8 | 5.13 | all 1,099 tests pass |
-| 3.10 | 2.5.2 | 5.10.0 | all 1,099 tests pass (the lowest versions `pyproject.toml` allows) |
-| 3.11 | 2.5.9 | 5.13 | all 1,099 tests pass |
-| 3.12 | 2.5.9 | 5.13 | all 1,099 tests pass |
-| 3.13 | 2.5.9 | 5.13 | all 1,099 tests pass |
+| 3.10 to 3.13 | declared range in `pyproject.toml` | declared range | The Phase 2.6 report records 1,099 passing tests. The suite is larger now; the accepted M3.1 run is the CI source above |
 
 The lowest versions have been tested with Python 3.10 only, on macOS and in CI
 on Linux (the `minimum-deps` job).

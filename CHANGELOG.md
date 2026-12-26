@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (M3.1 images and sprites, M3.5 documentation)
+
+### Added
+
+- `pk.load_image`, `pk.Image`, `pk.Sprite`, `pk.ResourceError`, and
+  `canvas.image`. Images can be drawn, scaled, rotated, flipped, tinted, and
+  cut into regions. `unload()` drops renderer copies and leaves the image
+  usable.
+- User guides for images and sprites, an API reference, and troubleshooting.
+- Examples `05_images.py`, `06_sprites.py`, and `07_catch_the_star.py`.
+
 ## Unreleased (Phase 2.6: runtime hardening and platform readiness)
 
 ### Added
