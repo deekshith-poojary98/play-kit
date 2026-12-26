@@ -17,9 +17,9 @@ rasterizes and blends. Benchmarks report both halves separately.
 
 What v0.1 does **not** do: mix renderers within one frame, or move work between
 CPU and GPU dynamically. Images are decoded on the CPU, then cached as GPU
-textures or CPU surfaces and drawn by the active renderer. Text is not
-implemented yet. Further per-workload routing will be added only where a
-benchmark shows a win.
+textures or CPU surfaces and drawn by the active renderer. Text is rasterized
+on the CPU into a glyph atlas and drawn as image quads. Further per-workload
+routing will be added only where a benchmark shows a win.
 
 ## The draw list (the contract)
 
@@ -51,7 +51,7 @@ nothing for the list itself.
 
 **Images.** An image record keeps the same 16-float stride. Consecutive records
 that share an image can be drawn together. The shape layout above is unchanged.
-Objects never see any of this. Text is not implemented yet.
+Objects never see any of this.
 
 ## GPU renderer
 

@@ -116,8 +116,8 @@ Objects and the canvas write fixed-layout shape records (16 float32 each) into a
 `DrawList`; renderers read them. The layout is GPU-friendly (uploaded with no
 repacking) yet plain data (the CPU renderer reads the same bytes). Packing into
 a reusable buffer was measured 2x faster than a growable array and removes
-per-frame allocation. Images extend the list with image records. Text is still
-future work. The object API stays backend-neutral.
+per-frame allocation. Images and text extend the list with image records.
+The object API stays backend-neutral.
 
 ### ADR-003: `x, y` is always the center; pixels; top-left origin; y down; degrees clockwise
 

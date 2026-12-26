@@ -66,6 +66,7 @@ nav:
   - Guide:
       - Getting started: getting-started.md
       - Images and sprites: images-and-sprites.md
+      - Text: text.md
       - API reference: api.md
       - Troubleshooting: troubleshooting.md
   - Design:

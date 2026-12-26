@@ -135,6 +135,32 @@ app.start()
 image for one frame. A `Sprite` stays on screen and can move, rotate, scale, and
 flip. Details are in [Images and sprites](images-and-sprites.md).
 
+## 5. Text
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, "Score")
+score = app.add(pk.Text("Score: 0", 0, 0, size=28))
+score.left = 20
+score.top = 20
+
+
+@app.on_update
+def update(frame):
+    score.text = f"Score: {frame.number}"
+    score.left = 20
+    score.top = 20
+
+
+app.start()
+```
+
+`x` and `y` are the center of the text box, like every other object. For a HUD,
+set `left` and `top`. After changing `text`, set them again if the label should
+stay pinned. `canvas.text("Hello", 400, 300)` draws text for one frame.
+Details are in [Text](text.md).
+
 ## Which renderer am I using?
 
 Play-Kit draws on the GPU when your computer has a working graphics driver and

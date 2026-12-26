@@ -111,6 +111,7 @@ class DrawList:
         "clear_color",
         "count",
         "images",
+        "pixel_scale",
         "polygon_runs",
         "vertex_batches",
         "viewport",
@@ -122,6 +123,8 @@ class DrawList:
         self.count = 0
         self.viewport = viewport
         """Logical size of the target. Without it, oversized shapes can only be dropped."""
+        self.pixel_scale = 1.0
+        """Physical pixels per logical pixel. Text uses it to rasterize sharp glyphs."""
         self.images: list[tuple[int, ImageData]] = []
         """``(first record, image)`` wherever the image used by image records changes.
         Holding them keeps every image of the frame alive until the next `reset`."""

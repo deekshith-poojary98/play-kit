@@ -1,6 +1,6 @@
 """A small game: move the sprite with the arrow keys and catch the gold circle.
 
-There is no text API yet, so the caught circle simply moves to a new place.
+The caught circle simply moves to a new place.
 
 Run: python examples/07_catch_the_star.py
 """

@@ -50,6 +50,7 @@ and returns the object it drew.
 | `canvas.circle(x, y, radius=20, *, fill="white", outline=None, outline_width=2, opacity=1)` | Circle centered on `(x, y)` |
 | `canvas.rectangle(x, y, width=40, height=40, *, fill="white", outline=None, outline_width=2, rotation=0, opacity=1)` | Rectangle centered on `(x, y)` |
 | `canvas.image(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1)` | Image or path, centered on `(x, y)` |
+| `canvas.text(text, x=0, y=0, *, size=24, color="white", align="center", rotation=0, opacity=1)` | Text centered on `(x, y)` |
 | `canvas.draw(*objects)` | Draw existing visuals once |
 
 `x, y` is always the center. Coordinates are pixels from the top-left, and `y`
@@ -71,6 +72,13 @@ a point is inside the object. Rectangles and sprites include rotation.
 `fill=None` draws only the outline. Outlines are drawn inside the edge.
 
 Sprite sizing is described in [Images and sprites](images-and-sprites.md).
+
+## Text
+
+`pk.Text(text, x=0, y=0, *, size=24, color="white", align="center", rotation=0, opacity=1, visible=True, layer=0)`
+
+`text` can be changed later. `size` is the font size in pixels. `align` is
+`"left"`, `"center"`, or `"right"`. Details are in [Text](text.md).
 
 ## Images
 

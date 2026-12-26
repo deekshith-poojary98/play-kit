@@ -57,12 +57,14 @@ python examples/04_particles.py
 python examples/05_images.py
 python examples/06_sprites.py
 python examples/07_catch_the_star.py
+python examples/08_text_and_hud.py
 ```
 
 ## Status: 0.1 in development
 
 Works today: windows, circles and rectangles (fill, outline, rotation,
-transparency), images and sprites, persistent objects and immediate drawing,
+transparency), images and sprites, text, persistent objects and immediate
+drawing,
 layers and scene switching, frame-rate-independent updates, keyboard and mouse
 input, GPU and CPU renderers with automatic selection, headless testing.
 
@@ -71,7 +73,7 @@ rendering with coordinates that stay in logical pixels, `app.display` (real
 size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
 a second window, and a broken pygame installation.
 
-Not yet: text, lines and polygons, audio, input event callbacks, resizable and
+Not yet: lines and polygons, audio, input event callbacks, resizable and
 fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
 
 Full documentation: https://deekshith-poojary98.github.io/play-kit/
@@ -118,6 +120,7 @@ programs.
 
 - [Getting started](docs/getting-started.md): install, draw, animate, interact, images, test
 - [Images and sprites](docs/images-and-sprites.md): load, draw, scale, and unload images
+- [Text](docs/text.md): labels, scores, and HUD text
 - [API reference](docs/api.md): public names and defaults
 - [Troubleshooting](docs/troubleshooting.md)
 - [API design](docs/API_DESIGN.md): the public API and the reasoning behind it

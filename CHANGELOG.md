@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (M4 text)
+
+### Added
+
+- `pk.Text` and `canvas.text`. Labels use a default font, can change every
+  frame, and draw on both renderers. `examples/08_text_and_hud.py` shows a
+  title, score, and health label.
+
 ## Unreleased (M3.1 images and sprites, M3.5 documentation)
 
 ### Added

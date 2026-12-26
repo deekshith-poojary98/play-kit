@@ -1,6 +1,6 @@
 # Resource management design
 
-Status: **images are implemented.** Text and audio are not. The rules below
+Status: **images and text are implemented.** Audio is not. The rules below
 still describe the design. Where the implementation differs, the current
 behavior is called out.
 
@@ -12,8 +12,11 @@ Current image behavior:
 - `image.unload()` drops renderer copies. The image stays usable.
 - The CPU renderer copies pixels with `pygame.image.frombytes`. It does not
   view the image buffer with `frombuffer`.
-- `pk.Font`, async loading, preload, and texture-budget eviction are not
-  implemented.
+- Text uses the default font only. There is no public `pk.Font`.
+- Glyphs are cached in one atlas per pixel size. The atlas stays alive for the
+  process so immediate `canvas.text` calls reuse it. Renderers drop their copies
+  when they close.
+- Async loading, preload, and texture-budget eviction are not implemented.
 
 ## 1. Goals and non-negotiables
 

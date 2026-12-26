@@ -29,6 +29,7 @@ from .input import Keyboard, Mouse
 from .objects import Circle, Rectangle, Shape, Visual
 from .rendering.backend import BackendInfo
 from .scene import Scene
+from .text import Text
 from .timing import Frame
 
 __version__ = "0.1.0.dev0"
@@ -56,6 +57,7 @@ __all__ = [
     "Scene",
     "Shape",
     "Sprite",
+    "Text",
     "Visual",
     "__version__",
     "create_app",

@@ -17,6 +17,7 @@ DOCS = [
     ROOT / "docs" / "index.md",
     ROOT / "docs" / "getting-started.md",
     ROOT / "docs" / "images-and-sprites.md",
+    ROOT / "docs" / "text.md",
     ROOT / "docs" / "api.md",
     ROOT / "docs" / "troubleshooting.md",
     ROOT / "docs" / "API_DESIGN.md",

@@ -300,6 +300,7 @@ class Application:
 
         draw_list = self._draw_list
         draw_list.reset(self._background)
+        draw_list.pixel_scale = self._display.pixel_scale if self._display is not None else 1.0
         self._scene._emit(draw_list)
         self._canvas._active = True
         try:

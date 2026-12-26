@@ -9,6 +9,7 @@ from .errors import LifecycleError
 from .images import Image, Sprite
 from .objects import DEFAULT_FILL, DEFAULT_OUTLINE_WIDTH, Circle, Rectangle, Visual
 from .rendering.drawlist import DrawList
+from .text import DEFAULT_SIZE, Text
 
 
 class Canvas:
@@ -106,6 +107,26 @@ class Canvas:
         )  # fmt: skip
         sprite._emit(self._draw_list)
         return sprite
+
+    def text(
+        self,
+        text: str,
+        x: float = 0.0,
+        y: float = 0.0,
+        *,
+        size: float = DEFAULT_SIZE,
+        color: ColorLike = "white",
+        align: str = "center",
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+    ) -> Text:
+        """Draw text centered on ``(x, y)`` for this frame."""
+        self._check_active()
+        label = Text(
+            text, x, y, size=size, color=color, align=align, rotation=rotation, opacity=opacity
+        )
+        label._emit(self._draw_list)
+        return label
 
     def draw(self, *objects: Visual) -> None:
         """Draw existing objects for this frame, whether or not they belong to a scene."""
