@@ -32,7 +32,7 @@ from .scene import Scene
 from .text import Text
 from .timing import Frame
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = [
     "Application",

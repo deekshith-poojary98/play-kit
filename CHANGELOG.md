@@ -1,28 +1,20 @@
 # Changelog
 
-## Unreleased (M4 text)
+## 0.1.0 - 2026-12-26
+
+First public release.
 
 ### Added
 
 - `pk.Text` and `canvas.text`. Labels use a default font, can change every
   frame, and draw on both renderers. `examples/08_text_and_hud.py` shows a
   title, score, and health label.
-
-## Unreleased (M3.1 images and sprites, M3.5 documentation)
-
-### Added
-
 - `pk.load_image`, `pk.Image`, `pk.Sprite`, `pk.ResourceError`, and
   `canvas.image`. Images can be drawn, scaled, rotated, flipped, tinted, and
   cut into regions. `unload()` drops renderer copies and leaves the image
   usable.
 - User guides for images and sprites, an API reference, and troubleshooting.
 - Examples `05_images.py`, `06_sprites.py`, and `07_catch_the_star.py`.
-
-## Unreleased (Phase 2.6: runtime hardening and platform readiness)
-
-### Added
-
 - `vsync` option: `pk.create_app(width=800, height=600, vsync=False)`. On by
   default. The GPU renderer asks the driver and reports what it confirmed; the
   CPU renderer never claims vsync.

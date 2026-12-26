@@ -47,10 +47,18 @@ Text supports Basic Latin: letters, digits, spaces, and the usual punctuation
 on a US keyboard. A newline starts a new line. Any other character raises
 `ValueError` when the text is set.
 
-The default font is FreeSans Bold (`freesansbold.ttf`), supplied by pygame-ce.
-Play-Kit does not bundle that file and does not expose font files or backend
-font objects. The font is GNU FreeFont, GPL-3.0-or-later with the FreeFont
-font exception. Using it to draw text does not change Play-Kit's MIT license.
+The default font is pygame-ce's `freesansbold.ttf`. That binary is GNU FreeFont
+FreeSans Bold, revision 0.4, with copyright `Copyright 2002 Free Software
+Foundation.` pygame later changed one OS/2 metadata field in the file. The
+font's own license notice is a GNU GPL notice. GNU currently publishes GNU
+FreeFont under the GNU General Public License, version 3 or later, with a
+special font-embedding exception.
+
+Play-Kit loads that font from the installed pygame-ce package at runtime. It
+does not ship or redistribute the TTF, and it does not expose font files or
+backend font objects. pygame-ce itself is licensed under the GNU Lesser
+General Public License; that is the license of the pygame-ce library, not of
+the font. Using the font to draw text does not change Play-Kit's MIT license.
 
 ## See also
 

@@ -41,13 +41,14 @@ app.start()
 
 ## Install
 
-Play-Kit is not on PyPI yet. Install it from a checkout (Python 3.10 or newer):
+Play-Kit needs Python 3.10 or newer:
 
 ```
-pip install -e path/to/play-kit
+pip install play-kit
 ```
 
-Then read **[Getting started](docs/getting-started.md)** and run the examples:
+Then read **[Getting started](docs/getting-started.md)**. The examples live in
+this repository and can be run from a checkout:
 
 ```
 python examples/01_drawing.py

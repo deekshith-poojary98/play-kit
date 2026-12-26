@@ -197,11 +197,11 @@ Simple by default. Powerful when needed.</p>
 
 </div>
 
-Not on PyPI yet. Install from a checkout (Python 3.10 or newer), then read
+Install Play-Kit (Python 3.10 or newer), then read
 [Getting started](getting-started.md):
 
 ```
-pip install -e path/to/play-kit
+pip install play-kit
 ```
 
 ## What it gets right

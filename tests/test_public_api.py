@@ -43,4 +43,4 @@ def test_public_signatures_never_mention_backend_libraries() -> None:
 
 
 def test_version() -> None:
-    assert pk.__version__.startswith("0.1")
+    assert pk.__version__ == "0.1.0"

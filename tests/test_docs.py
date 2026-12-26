@@ -42,3 +42,19 @@ def test_doc_sample_runs(code: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_docs_have_samples() -> None:
     assert len(SAMPLES) >= 5
+
+
+def test_public_install_docs_use_pypi() -> None:
+    pages = [
+        ROOT / "README.md",
+        ROOT / "docs" / "index.md",
+        ROOT / "docs" / "getting-started.md",
+    ]
+    for path in pages:
+        text = path.read_text(encoding="utf-8")
+        assert "pip install play-kit" in text, path.name
+        assert "not on PyPI yet" not in text, path.name
+        assert "pip install -e path/to/play-kit" not in text, path.name
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 0.1.0 - 2026-12-26" in changelog
+    assert "Unreleased" not in changelog
