@@ -11,7 +11,7 @@ API contract, rendering design, risks. See [ARCHITECTURE.md](ARCHITECTURE.md),
 [API_DESIGN.md](API_DESIGN.md), [RENDERING_DESIGN.md](RENDERING_DESIGN.md).
 
 ### ✅ Phase 2: Vertical slice
-- pip-installable `play-kit`, imported as `play_kit`
+- pip-installable `play-kit-2d`, imported as `play_kit`
 - Window, background, circles and rectangles (fill, outline, rotation, opacity)
 - Persistent objects and immediate drawing on one object model
 - Frame-rate-independent update loop with pacing

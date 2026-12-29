@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "play-kit"
+name = "play-kit-2d"
 version = "0.1.0"
 description = "A friendly Python framework for 2D graphics, animation, and games."
 readme = "README.md"
@@ -36,6 +36,10 @@ dependencies = [
     # OpenGL 3.3 core bindings for the GPU renderer. MIT.
     "moderngl>=5.10",
 ]
+
+[project.urls]
+Repository = "https://github.com/deekshith-poojary98/play-kit"
+Documentation = "https://deekshith-poojary98.github.io/play-kit/"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]

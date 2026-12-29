@@ -201,7 +201,7 @@ Install Play-Kit (Python 3.10 or newer), then read
 [Getting started](getting-started.md):
 
 ```
-pip install play-kit
+pip install play-kit-2d
 ```
 
 ## What it gets right

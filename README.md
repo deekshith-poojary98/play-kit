@@ -44,8 +44,10 @@ app.start()
 Play-Kit needs Python 3.10 or newer:
 
 ```
-pip install play-kit
+pip install play-kit-2d
 ```
+
+The package is `play-kit-2d` on PyPI and is imported as `play_kit`.
 
 Then read **[Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/)**. The examples live in
 this repository and can be run from a checkout:

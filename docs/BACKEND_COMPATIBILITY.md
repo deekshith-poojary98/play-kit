@@ -68,7 +68,7 @@ import package, `pygame`. pip does not know they conflict.
 
 Reproduced in a clean virtual environment:
 
-1. `pip install play-kit` (pulls in pygame-ce 2.5.9). Works.
+1. `pip install play-kit-2d` (pulls in pygame-ce 2.5.9). Works.
 2. `pip install pygame` (2.6.1). pip reports success; both are listed.
    `import pygame` now returns upstream pygame 2.6.1, which lacks
    `pygame.draw.aacircle`. The CPU renderer crashes with `AttributeError`

@@ -7,8 +7,10 @@ Play-Kit needs Python 3.10 or newer. Use a virtual environment:
 ```
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install play-kit
+pip install play-kit-2d
 ```
+
+The package is `play-kit-2d` on PyPI and is imported as `play_kit`.
 
 > Play-Kit installs `pygame-ce` internally. If the same environment already has
 > the original `pygame`, the two will conflict; keep projects in separate

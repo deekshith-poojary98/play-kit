@@ -52,9 +52,18 @@ def test_public_install_docs_use_pypi() -> None:
     ]
     for path in pages:
         text = path.read_text(encoding="utf-8")
-        assert "pip install play-kit" in text, path.name
+        assert "pip install play-kit-2d" in text, path.name
         assert "not on PyPI yet" not in text, path.name
         assert "pip install -e path/to/play-kit" not in text, path.name
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.1.0 - 2026-12-26" in changelog
     assert "Unreleased" not in changelog
+
+
+def test_distribution_is_named_play_kit_2d_everywhere() -> None:
+    # PyPI rejects "play-kit" as too similar to the unrelated "playkit" project.
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'name = "play-kit-2d"' in pyproject
+    stale = re.compile(r"pip install play[-_]?kit(?!-2d)")
+    for path in [ROOT / "README.md", ROOT / "CHANGELOG.md", *(ROOT / "docs").rglob("*.md")]:
+        assert not stale.search(path.read_text(encoding="utf-8")), path.name

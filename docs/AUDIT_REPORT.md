@@ -68,7 +68,7 @@ The serious problems are at the edges the test suite does not reach:
 
 #### H-1. pygame / pygame-ce namespace conflict breaks installations silently
 
-- **Evidence:** clean virtual environment. After `pip install play-kit`
+- **Evidence:** clean virtual environment. After `pip install play-kit-2d`
   (pygame-ce 2.5.9), `pip install pygame` succeeds without warning; both are
   installed; `import pygame` now returns pygame 2.6.1, which has no
   `pygame.draw.aacircle`, so the CPU renderer fails with `AttributeError`
