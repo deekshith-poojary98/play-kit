@@ -47,7 +47,7 @@ Play-Kit needs Python 3.10 or newer:
 pip install play-kit
 ```
 
-Then read **[Getting started](docs/getting-started.md)**. The examples live in
+Then read **[Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/)**. The examples live in
 this repository and can be run from a checkout:
 
 ```
@@ -61,7 +61,7 @@ python examples/07_catch_the_star.py
 python examples/08_text_and_hud.py
 ```
 
-## Status: 0.1 in development
+## Status: 0.1.0, first public release
 
 Works today: windows, circles and rectangles (fill, outline, rotation,
 transparency), images and sprites, text, persistent objects and immediate
@@ -75,7 +75,7 @@ size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
 a second window, and a broken pygame installation.
 
 Not yet: lines and polygons, audio, input event callbacks, resizable and
-fullscreen windows. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+fullscreen windows. See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
 
 Full documentation: https://deekshith-poojary98.github.io/play-kit/
 
@@ -89,7 +89,7 @@ Full documentation: https://deekshith-poojary98.github.io/play-kit/
 | Linux desktop | **Not verified**: CI passes, with the GPU renderer on a software rasterizer only |
 
 Raspberry Pi and the browser are out of scope for 0.x. Details, and exactly what
-"verified" means, are in [docs/PLATFORMS.md](docs/PLATFORMS.md).
+"verified" means, are in [docs/PLATFORMS.md](https://deekshith-poojary98.github.io/play-kit/PLATFORMS/).
 
 ### Known limitations
 
@@ -119,23 +119,23 @@ programs.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, draw, animate, interact, images, test
-- [Images and sprites](docs/images-and-sprites.md): load, draw, scale, and unload images
-- [Text](docs/text.md): labels, scores, and HUD text
-- [API reference](docs/api.md): public names and defaults
-- [Troubleshooting](docs/troubleshooting.md)
-- [API design](docs/API_DESIGN.md): the public API and the reasoning behind it
-- [Architecture](docs/ARCHITECTURE.md): layers, lifecycle, decision records, risks
-- [Rendering design](docs/RENDERING_DESIGN.md): the GPU and CPU renderers
-- [Performance](docs/PERFORMANCE.md): measured benchmarks and guidelines
-- [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
-- [Platform support](docs/PLATFORMS.md): what is verified, and what is not
-- [Changelog](CHANGELOG.md) and the [Phase 2.6 report](docs/PHASE_2_6_REPORT.md)
-- Phase 2.5 audit: [report](docs/AUDIT_REPORT.md),
-  [performance baseline](docs/PERFORMANCE_BASELINE.md),
-  [backend compatibility](docs/BACKEND_COMPATIBILITY.md),
-  [resource management design](docs/RESOURCE_MANAGEMENT.md),
-  [Phase 3 recommendations](docs/PHASE_3_RECOMMENDATIONS.md)
+- [Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/): install, draw, animate, interact, images, test
+- [Images and sprites](https://deekshith-poojary98.github.io/play-kit/images-and-sprites/): load, draw, scale, and unload images
+- [Text](https://deekshith-poojary98.github.io/play-kit/text/): labels, scores, and HUD text
+- [API reference](https://deekshith-poojary98.github.io/play-kit/api/): public names and defaults
+- [Troubleshooting](https://deekshith-poojary98.github.io/play-kit/troubleshooting/)
+- [API design](https://deekshith-poojary98.github.io/play-kit/API_DESIGN/): the public API and the reasoning behind it
+- [Architecture](https://deekshith-poojary98.github.io/play-kit/ARCHITECTURE/): layers, lifecycle, decision records, risks
+- [Rendering design](https://deekshith-poojary98.github.io/play-kit/RENDERING_DESIGN/): the GPU and CPU renderers
+- [Performance](https://deekshith-poojary98.github.io/play-kit/PERFORMANCE/): measured benchmarks and guidelines
+- [Roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/)
+- [Platform support](https://deekshith-poojary98.github.io/play-kit/PLATFORMS/): what is verified, and what is not
+- [Changelog](https://github.com/deekshith-poojary98/play-kit/blob/main/CHANGELOG.md) and the [Phase 2.6 report](https://deekshith-poojary98.github.io/play-kit/PHASE_2_6_REPORT/)
+- Phase 2.5 audit: [report](https://deekshith-poojary98.github.io/play-kit/AUDIT_REPORT/),
+  [performance baseline](https://deekshith-poojary98.github.io/play-kit/PERFORMANCE_BASELINE/),
+  [backend compatibility](https://deekshith-poojary98.github.io/play-kit/BACKEND_COMPATIBILITY/),
+  [resource management design](https://deekshith-poojary98.github.io/play-kit/RESOURCE_MANAGEMENT/),
+  [Phase 3 recommendations](https://deekshith-poojary98.github.io/play-kit/PHASE_3_RECOMMENDATIONS/)
 
 ## Development
 

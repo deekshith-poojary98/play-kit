@@ -228,4 +228,4 @@ pip install play-kit
 - [Platform support](PLATFORMS.md): what is verified, and what is not
 - [Roadmap](DEVELOPMENT_ROADMAP.md)
 
-Play-Kit 0.1 is in development. MIT licensed.
+Play-Kit 0.1.0 is the first public release. MIT licensed.

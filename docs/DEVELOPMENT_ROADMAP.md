@@ -23,6 +23,9 @@ API contract, rendering design, risks. See [ARCHITECTURE.md](ARCHITECTURE.md),
 
 ### Phase 3: Foundation (in this order)
 
+Version 0.1.0 includes items 1 and 2. Items 3 to 9 are planned for later
+releases and are not part of 0.1.0.
+
 Each item ships with tests on both renderers, docs, and an example.
 
 1. **Text**: done. `pk.Text` / `canvas.text`; default font; CPU-rasterized
@@ -40,6 +43,8 @@ Each item ships with tests on both renderers, docs, and an example.
 9. **Tutorials**: game-development tutorial (a complete small game).
 
 ### Phase 4: Benchmarking
+Planned after 0.1.0.
+
 Sprites at 100 / 1,000 / 5,000 / 10,000, particle counts, windowed
 frame-time percentiles, CPU and memory over time, on macOS, Windows and Linux.
 Optimise only where these show a problem.
