@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/deekshith-poojary98/play-kit/main/docs/assets/play-kit-2d-logo-dark.png">
+    <img src="https://raw.githubusercontent.com/deekshith-poojary98/play-kit/main/docs/assets/play-kit-2d-logo-light.png" alt="Play-Kit 2D: Build, Play, Create" width="480">
+  </picture>
+</p>
+
 # Play-Kit
 
 **A friendly Python framework for 2D graphics, animation, and games.**
