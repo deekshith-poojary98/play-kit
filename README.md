@@ -70,6 +70,20 @@ python examples/07_catch_the_star.py
 python examples/08_text_and_hud.py
 ```
 
+## Games
+
+Four complete games, built only with Play-Kit's public API. They are in this
+repository, not in the PyPI package, so run them from a checkout:
+
+| Game | What it is | Run |
+|---|---|---|
+| [Neon Survival](https://github.com/deekshith-poojary98/play-kit/tree/main/games/neon_survival) | Arena survival shooter | `python games/neon_survival/game.py` |
+| [Skyline Fox](https://github.com/deekshith-poojary98/play-kit/tree/main/games/skyline_fox) | Side-scrolling platformer | `python games/skyline_fox/game.py` |
+| [Project Bastion](https://github.com/deekshith-poojary98/play-kit/tree/main/games/project_bastion) | Tower defense with mazes | `python games/project_bastion/game.py` |
+| [Ember Crypt](https://github.com/deekshith-poojary98/play-kit/tree/main/games/ember_crypt) | First-person shooter | `python games/ember_crypt/game.py` |
+
+Each folder has a README with the controls
+
 ## Status: 0.1.0, first public release
 
 Works today: windows, circles and rectangles (fill, outline, rotation,
