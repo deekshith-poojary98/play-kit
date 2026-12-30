@@ -1,0 +1,220 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "brute",
+ "canvas": [
+  32,
+  30
+ ],
+ "anchor": [
+  16,
+  15
+ ],
+ "palette": {
+  "k": "#17110f",
+  "b": "#3a2418",
+  "o": "#80502c",
+  "O": "#b87c44",
+  "P": "#e0a868",
+  "l": "#4a2c18",
+  "w": "#5c3c20",
+  "i": "#40464e",
+  "I": "#6c7680",
+  "J": "#c0c8d0",
+  "r": "#a02820"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "b": "#ffffff",
+   "o": "#ffffff",
+   "O": "#ffffff",
+   "P": "#ffffff",
+   "l": "#ffffff",
+   "w": "#ffffff",
+   "i": "#ffffff",
+   "I": "#ffffff",
+   "J": "#ffffff",
+   "r": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "................................",
+   "..........kkkk..................",
+   ".........kooook.kkkk............",
+   "........koOOOOokoOOok...........",
+   ".......koOPPPOOoOPPOok..........",
+   ".......koOPPPOOoOPPOok..........",
+   ".......koOPPPOOoOOOOok..........",
+   "......kooOOOOOOooOOok...........",
+   ".....kooOoOOOOoOookk............",
+   ".....kooOOooooOOook.............",
+   ".....koOOPPPPoooookk............",
+   "....kloOPPPooOOOOoJJk...........",
+   "....klllPPPoOPPOOOJJk...........",
+   "....kolllPoOPPPPOOrok...........",
+   "....koOlllorrrrPOOOok...........",
+   "....koOOOlorrrrPOOOok...........",
+   "....kooOOPorrrrOOOrok...........",
+   "....kooOOOPoOOOOOOJJk...........",
+   "....kooOOOOooOOOOoJJk...........",
+   ".....koOOOOOOoooolbk............",
+   ".....kooOOooooOOlllk......kk....",
+   ".....kooOoOOOOoOoolkk...kkiikk..",
+   "......kooOPPPOOookkook.kiiIIiik.",
+   ".......koOPPPOOokkOPOOkkiJJJIik.",
+   ".......koOPPPOOowoPPPOoiIJJJIIik",
+   ".......koOOOOOOowoOPOOoiIJJIIIik",
+   "........koOOOOokwwOOOOwwiIIIIik.",
+   ".........kooook.kkkookkkiiIIiik.",
+   "..........kkkk.....kk...kkiikk..",
+   "..........................kk...."
+  ],
+  "walk1": [
+   "................................",
+   "..........kkkk..................",
+   ".........kooook...kkkk..........",
+   "........koOOOOok.koOOok.........",
+   ".......koOPPPOOokoOPPOok........",
+   ".......koOPPPOOokoOPPOok........",
+   ".......koOPPPOOokoOOOOok........",
+   "......kooOOOOOOookoOOok.........",
+   ".....kooOoOOOOoOookkkk..........",
+   ".....kooOOooooOOook.............",
+   ".....koOOPPPPoooookk............",
+   "....kloOPPPooOOOOoJJk...........",
+   "....klllPPPoOPPOOOJJk...........",
+   "....kolllPoOPPPPOOrok...........",
+   "....koOlllorrrrPOOOok...........",
+   "....koOOOlorrrrPOOOok...........",
+   "....kooOOPorrrrOOOrok...........",
+   "....kooOOOPoOOOOOOJJk...........",
+   "....kooOOOOooOOOOoJJk...........",
+   ".....koOOOOOOoooolkk............",
+   ".....kooOOooooOOlllk....kk......",
+   ".....kooOoOOOOoOoolk..kkiikk....",
+   "......kooOPPPOOooook.kiiIIiik...",
+   ".......koOPPPOOoOPOOkkiJJJIik...",
+   ".......koOPPPOOoPPPOoiIJJJIIik..",
+   ".......koOOOOOOoOPOOoiIJJIIIik..",
+   "........koOOOOowOOOOwwiIIIIik...",
+   ".........kooookkkookkkiiIIiik...",
+   "..........kkkk...kk...kkiikk....",
+   "........................kk......"
+  ],
+  "walk2": [
+   "................................",
+   "..........kkkk..................",
+   ".........kooook.....kkkk........",
+   "........koOOOOok...koOOok.......",
+   ".......koOPPPOOok.koOPPOok......",
+   ".......koOPPPOOok.koOPPOok......",
+   ".......koOPPPOOok.koOOOOok......",
+   "......kooOOOOOOook.koOOok.......",
+   ".....kooOoOOOOoOook.kkkk........",
+   ".....kooOOooooOOoobk............",
+   ".....koOOPPPPooooobk............",
+   "....kloOPPPooOOOOoJJk...........",
+   "....klllPPPoOPPOOOJJk...........",
+   "....kolllPoOPPPPOOrok...........",
+   "....koOlllorrrrPOOOok...........",
+   "....koOOOlorrrrPOOOok...........",
+   "....kooOOPorrrrOOOrok...........",
+   "....kooOOOPoOOOOOOJJk...........",
+   "....kooOOOOooOOOOoJJk...........",
+   ".....koOOOOOOoooolkk............",
+   ".....kooOOooooOOlllk..kk........",
+   ".....kooOoOOOOoOoolkkkiikk......",
+   "......kooOPPPOOookkkiiIIiik.....",
+   ".......koOPPPOOPOOkkiJJJIik.....",
+   ".......koOPPPoPPPOoiIJJJIIik....",
+   ".......koOOOOoOPOOoiIJJIIIik....",
+   "........koOOOOOOOOwwiIIIIik.....",
+   ".........kooookookkkiiIIiik.....",
+   "..........kkkk.kk...kkiikk......",
+   "......................kk........"
+  ],
+  "walk3": [
+   "................................",
+   "..........kkkk..................",
+   ".........kooook...kkkk..........",
+   "........koOOOOok.koOOok.........",
+   ".......koOPPPOOokoOPPOok........",
+   ".......koOPPPOOokoOPPOok........",
+   ".......koOPPPOOokoOOOOok........",
+   "......kooOOOOOOookoOOok.........",
+   ".....kooOoOOOOoOookkkk..........",
+   ".....kooOOooooOOook.............",
+   ".....koOOPPPPoooookk............",
+   "....kloOPPPooOOOOoJJk...........",
+   "....klllPPPoOPPOOOJJk...........",
+   "....kolllPoOPPPPOOrok...........",
+   "....koOlllorrrrPOOOok...........",
+   "....koOOOlorrrrPOOOok...........",
+   "....kooOOPorrrrOOOrok...........",
+   "....kooOOOPoOOOOOOJJk...........",
+   "....kooOOOOooOOOOoJJk...........",
+   ".....koOOOOOOoooolkk............",
+   ".....kooOOooooOOlllk....kk......",
+   ".....kooOoOOOOoOoolk..kkiikk....",
+   "......kooOPPPOOooook.kiiIIiik...",
+   ".......koOPPPOOoOPOOkkiJJJIik...",
+   ".......koOPPPOOoPPPOoiIJJJIIik..",
+   ".......koOOOOOOoOPOOoiIJJIIIik..",
+   "........koOOOOowOOOOwwiIIIIik...",
+   ".........kooookkkookkkiiIIiik...",
+   "..........kkkk...kk...kkiikk....",
+   "........................kk......"
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

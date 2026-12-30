@@ -1,0 +1,138 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "player",
+ "canvas": [
+  16,
+  16
+ ],
+ "palette": {
+  "a": "#ffffff",
+  "b": "#d4d4d4",
+  "c": "#989898",
+  "d": "#5e5e5e",
+  "o": "#1a0e18"
+ },
+ "poses": {
+  "head": [
+   "..aa........aa..",
+   "..aba......aba..",
+   "..abbaaaaaabbc..",
+   ".aabbbbbbbbbbbc.",
+   ".abbbbbbbbbbbbc.",
+   ".aboooobboooobc.",
+   ".aboaoobboaoobc.",
+   ".aboooobboooobc.",
+   ".abbbbbbbbbbbbc.",
+   "..cbbbboobbbbc..",
+   "...cbbbbbbbbc..."
+  ],
+  "head_shut": [
+   "..aa........aa..",
+   "..aba......aba..",
+   "..abbaaaaaabbc..",
+   ".aabbbbbbbbbbbc.",
+   ".abbbbbbbbbbbbc.",
+   ".abbbbbbbbbbbbc.",
+   ".aboooobboooobc.",
+   ".abbbbbbbbbbbbc.",
+   ".abbbbbbbbbbbbc.",
+   "..cbbbboobbbbc..",
+   "...cbbbbbbbbc..."
+  ],
+  "chest": [
+   "..bbbbbbbb..",
+   ".cbbaaaabbc.",
+   ".c.bbbbbb.c."
+  ],
+  "legs0": [
+   "..bb....bb..",
+   ".ccc....ccc."
+  ],
+  "legs1": [
+   "..bb....bb..",
+   ".ccc........"
+  ],
+  "legs2": [
+   "...bb..bb...",
+   "...cc..cc..."
+  ],
+  "legs3": [
+   "..bb....bb..",
+   "........ccc."
+  ]
+ },
+ "layers": [
+  {
+   "name": "legs",
+   "z": 0,
+   "origin": [
+    2,
+    14
+   ],
+   "rows": "legs0"
+  },
+  {
+   "name": "chest",
+   "z": 1,
+   "origin": [
+    2,
+    11
+   ],
+   "rows": "chest"
+  },
+  {
+   "name": "head",
+   "z": 2,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "head"
+  }
+ ],
+ "frames": [
+  {
+   "name": "idle0"
+  },
+  {
+   "name": "idle1",
+   "layers": {
+    "head": {
+     "rows": "head_shut"
+    }
+   }
+  },
+  {
+   "name": "walk0",
+   "layers": {
+    "legs": {
+     "rows": "legs1"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "layers": {
+    "legs": {
+     "rows": "legs2"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "layers": {
+    "legs": {
+     "rows": "legs3"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "layers": {
+    "legs": {
+     "rows": "legs2"
+    }
+   }
+  }
+ ]
+}

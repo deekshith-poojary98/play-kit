@@ -1,0 +1,97 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "runner",
+ "canvas": [
+  12,
+  12
+ ],
+ "palette": {
+  "a": "#ffffff",
+  "b": "#d4d4d4",
+  "c": "#989898",
+  "d": "#5e5e5e",
+  "o": "#1a0e18"
+ },
+ "poses": {
+  "imp": [
+   ".aa......aa.",
+   ".aba....abc.",
+   "..abbbbbbc..",
+   ".abbbbbbbbc.",
+   ".aoobbbboob.",
+   ".aboabbaobc.",
+   ".abbbbbbbbc.",
+   "..cbooooc...",
+   "...cbbbc...."
+  ],
+  "legs0": [
+   ".bb.bbbb.bb.",
+   "bb...cc...bb",
+   "c..........c"
+  ],
+  "legs1": [
+   "..bbbbbbbb..",
+   "..bb.cc.bb..",
+   "..cc....cc.."
+  ],
+  "legs2": [
+   "...bbbbbb...",
+   "...bbccbb...",
+   "....c..c...."
+  ]
+ },
+ "layers": [
+  {
+   "name": "legs",
+   "z": 0,
+   "origin": [
+    0,
+    9
+   ],
+   "rows": "legs0"
+  },
+  {
+   "name": "imp",
+   "z": 1,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "imp"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "layers": {
+    "legs": {
+     "rows": "legs0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "layers": {
+    "legs": {
+     "rows": "legs1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "layers": {
+    "legs": {
+     "rows": "legs2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "layers": {
+    "legs": {
+     "rows": "legs1"
+    }
+   }
+  }
+ ]
+}

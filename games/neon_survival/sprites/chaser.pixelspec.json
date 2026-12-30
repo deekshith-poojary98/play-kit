@@ -1,0 +1,106 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "chaser",
+ "canvas": [
+  16,
+  16
+ ],
+ "palette": {
+  "a": "#ffffff",
+  "b": "#d4d4d4",
+  "c": "#989898",
+  "d": "#5e5e5e",
+  "o": "#1a0e18"
+ },
+ "poses": {
+  "ghost": [
+   ".....aaaaaa.....",
+   "...aabbbbbbaa...",
+   "..aabbbbbbbbbc..",
+   ".aabbbbbbbbbbbc.",
+   ".aboobbbbbboobc.",
+   ".abbooobbooobbc.",
+   ".abboaobboaobbc.",
+   ".abbbbbbbbbbbbc.",
+   "aabbbbbbbbbbbbcc",
+   "abbbbooooooobbcc",
+   "abbbooaooaooobcc",
+   "abbbbbbbbbbbbbcc",
+   "bbbbbbbbbbbbbccc"
+  ],
+  "hem0": [
+   "bbbbbbbbbbbbbbbb",
+   "bb.bbb.bbb.bbb.b",
+   ".b...b...b...b.."
+  ],
+  "hem1": [
+   "bbbbbbbbbbbbbbbb",
+   "b.bbb.bbb.bbb.bb",
+   "b...b...b...b..."
+  ],
+  "hem2": [
+   "bbbbbbbbbbbbbbbb",
+   ".bbb.bbb.bbb.bbb",
+   "...b...b...b...b"
+  ],
+  "hem3": [
+   "bbbbbbbbbbbbbbbb",
+   "bbb.bbb.bbb.bbb.",
+   "..b...b...b...b."
+  ]
+ },
+ "layers": [
+  {
+   "name": "hem",
+   "z": 0,
+   "origin": [
+    0,
+    13
+   ],
+   "rows": "hem0"
+  },
+  {
+   "name": "ghost",
+   "z": 1,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "ghost"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "layers": {
+    "hem": {
+     "rows": "hem0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "layers": {
+    "hem": {
+     "rows": "hem1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "layers": {
+    "hem": {
+     "rows": "hem2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "layers": {
+    "hem": {
+     "rows": "hem3"
+    }
+   }
+  }
+ ]
+}

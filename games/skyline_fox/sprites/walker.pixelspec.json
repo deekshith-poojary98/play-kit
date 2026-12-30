@@ -1,0 +1,199 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "walker",
+ "canvas": [
+  24,
+  18
+ ],
+ "anchor_px": [
+  12,
+  17
+ ],
+ "palette": {
+  "k": "#141418",
+  "e": "#e2342c",
+  "v": "#8a5bd6",
+  "L": "#c4a0f8",
+  "V": "#5a34a4",
+  "w": "#ffffff",
+  "m": "#c4cad8",
+  "q": "#80889c",
+  "a": "#ff6a5a"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "v": "#ffffff",
+   "L": "#ffffff",
+   "V": "#e4d8ff",
+   "w": "#ffffff",
+   "m": "#e4d8ff",
+   "q": "#e4d8ff",
+   "a": "#ffffff"
+  }
+ },
+ "outline": {
+  "mode": "solid",
+  "color": "k"
+ },
+ "poses": {
+  "shell": [
+   ".....LLLvvv.....",
+   "...vLLLvvvvvv...",
+   "..vLLvvvvvvvvv..",
+   ".vLLvvvvvvvvvvV.",
+   ".vvvvvvvvvvvvvV.",
+   "vvvvvvvvvvvvvvVV",
+   "vvvVvvvVvvvvvVVV",
+   "VVVVVVVVVVVVVVVV",
+   ".qmmmmmmmmmmmmq."
+  ],
+  "eye": [
+   "kkkkkkk",
+   "kwwwkek",
+   "kwwwkek",
+   "kkkkkkk"
+  ],
+  "eye_hurt": [
+   "kkkkkkk",
+   "kwkwwkk",
+   "kwwkkwk",
+   "kkkkkkk"
+  ],
+  "aerial_a": [
+   "a..",
+   ".m.",
+   ".m."
+  ],
+  "aerial_b": [
+   "..a",
+   ".m.",
+   ".m."
+  ],
+  "legs0": [
+   ".mm...mm...mm...",
+   ".mm...mm...mm..."
+  ],
+  "legs1": [
+   "..mm...mm..mm...",
+   "..mm.......mm..."
+  ],
+  "legs2": [
+   "...mm..mm...mm..",
+   "...mm..mm...mm.."
+  ],
+  "legs3": [
+   "..mm..mm....mm..",
+   "......mm........"
+  ]
+ },
+ "layers": [
+  {
+   "name": "legs",
+   "z": 0,
+   "origin": [
+    4,
+    14
+   ],
+   "rows": "legs0"
+  },
+  {
+   "name": "aerial",
+   "z": 1,
+   "origin": [
+    9,
+    2
+   ],
+   "rows": "aerial_a"
+  },
+  {
+   "name": "shell",
+   "z": 2,
+   "origin": [
+    4,
+    5
+   ],
+   "rows": "shell"
+  },
+  {
+   "name": "eye",
+   "z": 3,
+   "origin": [
+    13,
+    8
+   ],
+   "rows": "eye"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "layers": {
+    "legs": {
+     "rows": "legs0"
+    },
+    "aerial": {
+     "rows": "aerial_a"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "layers": {
+    "legs": {
+     "rows": "legs1"
+    },
+    "aerial": {
+     "rows": "aerial_a",
+     "dy": -1
+    },
+    "shell": {
+     "dy": -1
+    },
+    "eye": {
+     "dy": -1
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "layers": {
+    "legs": {
+     "rows": "legs2"
+    },
+    "aerial": {
+     "rows": "aerial_b"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "layers": {
+    "legs": {
+     "rows": "legs3"
+    },
+    "aerial": {
+     "rows": "aerial_b",
+     "dy": -1
+    },
+    "shell": {
+     "dy": -1
+    },
+    "eye": {
+     "dy": -1
+    }
+   }
+  },
+  {
+   "name": "hurt",
+   "layers": {
+    "eye": {
+     "rows": "eye_hurt"
+    },
+    "aerial": {
+     "rows": "aerial_b"
+    }
+   }
+  }
+ ]
+}

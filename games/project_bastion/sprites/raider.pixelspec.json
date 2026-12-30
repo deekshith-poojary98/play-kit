@@ -1,0 +1,180 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "raider",
+ "canvas": [
+  20,
+  20
+ ],
+ "anchor": [
+  10,
+  10
+ ],
+ "palette": {
+  "k": "#17110f",
+  "b": "#4a3020",
+  "r": "#7c2418",
+  "R": "#b83a24",
+  "f": "#e8b98c",
+  "w": "#d8dce0",
+  "v": "#8e98a4",
+  "y": "#a87832",
+  "h": "#8a4a1c",
+  "H": "#c87830",
+  "I": "#eaa850"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "b": "#ffffff",
+   "r": "#ffffff",
+   "R": "#ffffff",
+   "f": "#ffffff",
+   "w": "#ffffff",
+   "v": "#ffffff",
+   "y": "#ffffff",
+   "h": "#ffffff",
+   "H": "#ffffff",
+   "I": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "....................",
+   ".............k......",
+   "............kyk.....",
+   ".......kkk.kfykkkkkk",
+   ".....kkrrrkffywwwwww",
+   "....kbrRRRrffyvvvvvk",
+   "...kbrRRRhhrkykkkkk.",
+   "...kbrRhHHHHhk......",
+   "....krRHIIIHffk.....",
+   "....krhHIIIfffk.....",
+   "....krhHIIIfffk.....",
+   "....krRHHHHHffk.....",
+   "....krRhHHHHhbk.....",
+   "....krRRRhhrbbk.....",
+   ".....krRRffffk......",
+   "......krrffffk......",
+   ".......kkkffk.......",
+   "..........kk........",
+   "....................",
+   "...................."
+  ],
+  "walk1": [
+   "....................",
+   "............k.......",
+   "...........kyk......",
+   ".......kkkkfykkkkkk.",
+   "......krrrffywwwwwwk",
+   ".....krRRRffyvvvvvk.",
+   "....krRRRhhrykkkkk..",
+   "....krRhHHHHhk......",
+   "....krRHIIIHffk.....",
+   "....krhHIIIfffk.....",
+   "....krhHIIIfffk.....",
+   "....krRHHHHHffk.....",
+   "....krRhHHHHhk......",
+   "....krRRRhhrkk......",
+   ".....krRRRffffk.....",
+   "......krrrffffk.....",
+   ".......kkkkffk......",
+   "...........kk.......",
+   "....................",
+   "...................."
+  ],
+  "walk2": [
+   "....................",
+   "...........k........",
+   "..........kyk.......",
+   ".......kkkfykkkkkk..",
+   "......krrffywwwwwwk.",
+   ".....krRRffyvvvvvk..",
+   "....krRRRhhybbkkk...",
+   "....krRhHHHHhbk.....",
+   "....krRHIIIHffk.....",
+   "....krhHIIIfffk.....",
+   "....krhHIIIfffk.....",
+   "....krRHHHHHffk.....",
+   "...kbrRhHHHHhk......",
+   "...kbrRRRhhrkkk.....",
+   "....kbrRRRrffffk....",
+   ".....kkrrrkffffk....",
+   ".......kkk.kffk.....",
+   "............kk......",
+   "....................",
+   "...................."
+  ],
+  "walk3": [
+   "....................",
+   "............k.......",
+   "...........kyk......",
+   ".......kkkkfykkkkkk.",
+   "......krrrffywwwwwwk",
+   ".....krRRRffyvvvvvk.",
+   "....krRRRhhrykkkkk..",
+   "....krRhHHHHhk......",
+   "....krRHIIIHffk.....",
+   "....krhHIIIfffk.....",
+   "....krhHIIIfffk.....",
+   "....krRHHHHHffk.....",
+   "....krRhHHHHhk......",
+   "....krRRRhhrkk......",
+   ".....krRRRffffk.....",
+   "......krrrffffk.....",
+   ".......kkkkffk......",
+   "...........kk.......",
+   "....................",
+   "...................."
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,188 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "knight",
+ "canvas": [
+  22,
+  22
+ ],
+ "anchor": [
+  11,
+  11
+ ],
+ "palette": {
+  "k": "#17110f",
+  "d": "#3a4450",
+  "s": "#5c6a7a",
+  "T": "#8c9cac",
+  "U": "#c4d0da",
+  "n": "#1c3468",
+  "N": "#3058a0",
+  "O": "#5888d0",
+  "w": "#e8eef2",
+  "y": "#d8a838",
+  "r": "#c03428"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "d": "#ffffff",
+   "s": "#ffffff",
+   "T": "#ffffff",
+   "U": "#ffffff",
+   "n": "#ffffff",
+   "N": "#ffffff",
+   "O": "#ffffff",
+   "w": "#ffffff",
+   "y": "#ffffff",
+   "r": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "......................",
+   "..............k.......",
+   ".......kkkk..kyk......",
+   "......kdTTdk.kykkkkkkk",
+   ".....kdTUUTdkkywwwwwww",
+   ".....kdTUUTdskywwwwwww",
+   "....kddTTTTdskykkkkkkk",
+   "...kdssdssssssyk......",
+   "....ksTsTTTTTsk.......",
+   "....ksTsUUUTTkk.......",
+   "....krrrrrUUTksk......",
+   "....krrrrrUTTksk......",
+   "....ksTsTTTTTknk......",
+   "....ksTsTTTTTsNnk.....",
+   "....kssdsssssONNk.....",
+   ".....kdTUTTdNOONk.....",
+   ".....kdTUUTdNOyNk.....",
+   ".....kdTTTTdNONNk.....",
+   "......kdTTdkNNNNk.....",
+   ".......kkkkknNNnk.....",
+   "............knnk......",
+   ".............kk......."
+  ],
+  "walk1": [
+   "......................",
+   ".............k........",
+   ".......kkkk.kyk.......",
+   "......kdTTdkkykkkkkkk.",
+   ".....kdTUUTdkywwwwwwwk",
+   ".....kdTUUTdsywwwwwwwk",
+   ".....kdTTTTdsykkkkkkk.",
+   "....kssdsssssyk.......",
+   "....ksTsTTTTTsk.......",
+   "....ksTsUUUTTkk.......",
+   "....krrrrrUUTksk......",
+   "....krrrrrUTTksk......",
+   "....ksTsTTTTTknnk.....",
+   "....ksTsTTTTTsNNnk....",
+   "....kssdsssssNONNk....",
+   ".....kdTUTTdsNOONk....",
+   ".....kdTUUTdsNOyNk....",
+   ".....kdTTTTdkNONNk....",
+   "......kdTTdkkNNNNk....",
+   ".......kkkk.knNNnk....",
+   ".............knnk.....",
+   "..............kk......"
+  ],
+  "walk2": [
+   "......................",
+   "............k.........",
+   ".......kkkkkyk........",
+   "......kdTTdkykkkkkkk..",
+   ".....kdTUUTdywwwwwwwk.",
+   ".....kdTUUTdywwwwwwwk.",
+   ".....kdTTTTdyddkkkkk..",
+   "....kssdssssssddk.....",
+   "....ksTsTTTTTsdk......",
+   "....ksTsUUUTTkk.......",
+   "....krrrrrUUTksk......",
+   "....krrrrrUTTkskk.....",
+   "....ksTsTTTTTkknnk....",
+   "....ksTsTTTTTsnNNnk...",
+   "...kdssdssssssNONNk...",
+   "....kddTUTTdskNOONk...",
+   ".....kdTUUTdskNOyNk...",
+   ".....kdTTTTdkkNONNk...",
+   "......kdTTdk.kNNNNk...",
+   ".......kkkk..knNNnk...",
+   "..............knnk....",
+   "...............kk....."
+  ],
+  "walk3": [
+   "......................",
+   ".............k........",
+   ".......kkkk.kyk.......",
+   "......kdTTdkkykkkkkkk.",
+   ".....kdTUUTdkywwwwwwwk",
+   ".....kdTUUTdsywwwwwwwk",
+   ".....kdTTTTdsykkkkkkk.",
+   "....kssdsssssyk.......",
+   "....ksTsTTTTTsk.......",
+   "....ksTsUUUTTkk.......",
+   "....krrrrrUUTksk......",
+   "....krrrrrUTTksk......",
+   "....ksTsTTTTTknnk.....",
+   "....ksTsTTTTTsNNnk....",
+   "....kssdsssssNONNk....",
+   ".....kdTUTTdsNOONk....",
+   ".....kdTUUTdsNOyNk....",
+   ".....kdTTTTdkNONNk....",
+   "......kdTTdkkNNNNk....",
+   ".......kkkk.knNNnk....",
+   ".............knnk.....",
+   "..............kk......"
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

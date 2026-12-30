@@ -1,0 +1,247 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "plum",
+ "canvas": [
+  28,
+  28
+ ],
+ "anchor_px": [
+  14,
+  26
+ ],
+ "palette": {
+  "k": "#141418",
+  "e": "#1c1014",
+  "l": "#f590b8",
+  "L": "#ffd0e2",
+  "s": "#e0588f",
+  "S": "#b03c70",
+  "D": "#7c2450",
+  "w": "#ffffff",
+  "G": "#3a8f3c",
+  "g": "#7ccc50",
+  "d": "#265c34",
+  "m": "#b8c2d4",
+  "M": "#f4f7fc",
+  "q": "#7c88a4",
+  "r": "#e24a3c",
+  "f": "#f47a20",
+  "y": "#ffe98a"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "l": "#ffffff",
+   "L": "#ffffff",
+   "s": "#ffffff",
+   "S": "#ffd8e4",
+   "D": "#ffd8e4",
+   "w": "#ffffff",
+   "G": "#ffd8e4",
+   "g": "#ffffff",
+   "d": "#ffd8e4",
+   "m": "#ffd8e4",
+   "M": "#ffffff",
+   "q": "#ffd8e4",
+   "r": "#ffffff",
+   "f": "#ffffff",
+   "y": "#ffffff"
+  }
+ },
+ "outline": {
+  "mode": "solid",
+  "color": "k"
+ },
+ "poses": {
+  "body": [
+   "...slllss....",
+   "..slLLlssss..",
+   ".slLLlssssss.",
+   ".sllssssssss.",
+   "sssssssssssss",
+   "sssssssssssss",
+   "sssssssssssSS",
+   "SsssssssssSSS",
+   ".SssssssSSSS.",
+   ".SSsssssSSSS.",
+   "..SSSSSSSSD..",
+   "...DSSSSDD..."
+  ],
+  "angry": [
+   "kk.....kk",
+   ".kkk.kkk.",
+   ".wke.wke.",
+   ".wee.wee.",
+   ".........",
+   "...kkkk..",
+   "..k....k."
+  ],
+  "pain": [
+   ".........",
+   "kk.....kk",
+   "..kk.kk..",
+   "kk.....kk",
+   ".........",
+   "..kkkkk..",
+   "..keeek.."
+  ],
+  "leaf_a": [
+   ".GGG.....",
+   "GgggGG...",
+   ".GGgggG..",
+   "...GGGGd.",
+   ".......dd"
+  ],
+  "leaf_b": [
+   "GG.......",
+   "GggGG....",
+   ".GgggGG..",
+   "..GGGGGd.",
+   ".......dd"
+  ],
+  "pack": [
+   ".mmm.",
+   "mMMm.",
+   "mMmm.",
+   "rrrr.",
+   "qMmm.",
+   "qMmm.",
+   "qmmm.",
+   ".ddd."
+  ],
+  "flame0": [
+   ".ffff",
+   "ffyyf",
+   "fyyyf",
+   ".fyyf",
+   ".fyf.",
+   "..f..",
+   "..f.."
+  ],
+  "flame1": [
+   ".ffff",
+   "ffyyf",
+   "fyyf.",
+   "fyyf.",
+   ".ff..",
+   ".f...",
+   "....."
+  ],
+  "flame2": [
+   ".ffff",
+   "fyyyf",
+   "ffyyf",
+   "..fyf",
+   "..fyf",
+   "...f.",
+   "....f"
+  ]
+ },
+ "layers": [
+  {
+   "name": "flame",
+   "z": 0,
+   "origin": [
+    4,
+    18
+   ],
+   "rows": "flame0"
+  },
+  {
+   "name": "pack",
+   "z": 1,
+   "origin": [
+    4,
+    10
+   ],
+   "rows": "pack"
+  },
+  {
+   "name": "leaf",
+   "z": 2,
+   "origin": [
+    6,
+    3
+   ],
+   "rows": "leaf_a"
+  },
+  {
+   "name": "body",
+   "z": 3,
+   "origin": [
+    8,
+    8
+   ],
+   "rows": "body"
+  },
+  {
+   "name": "face",
+   "z": 4,
+   "origin": [
+    11,
+    12
+   ],
+   "rows": "angry"
+  }
+ ],
+ "frames": [
+  {
+   "name": "fly0",
+   "layers": {
+    "flame": {
+     "rows": "flame0"
+    },
+    "leaf": {
+     "rows": "leaf_a"
+    }
+   }
+  },
+  {
+   "name": "fly1",
+   "layers": {
+    "flame": {
+     "rows": "flame1"
+    },
+    "leaf": {
+     "rows": "leaf_a"
+    }
+   }
+  },
+  {
+   "name": "fly2",
+   "layers": {
+    "flame": {
+     "rows": "flame2"
+    },
+    "leaf": {
+     "rows": "leaf_b"
+    }
+   }
+  },
+  {
+   "name": "fly3",
+   "layers": {
+    "flame": {
+     "rows": "flame1"
+    },
+    "leaf": {
+     "rows": "leaf_b"
+    }
+   }
+  },
+  {
+   "name": "hurt",
+   "layers": {
+    "flame": {
+     "rows": "flame1"
+    },
+    "leaf": {
+     "rows": "leaf_b"
+    },
+    "face": {
+     "rows": "pain"
+    }
+   }
+  }
+ ]
+}

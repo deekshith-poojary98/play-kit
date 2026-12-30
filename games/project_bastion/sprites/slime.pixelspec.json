@@ -1,0 +1,184 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "slime",
+ "canvas": [
+  24,
+  24
+ ],
+ "anchor": [
+  12,
+  12
+ ],
+ "palette": {
+  "k": "#17110f",
+  "g": "#3c7820",
+  "G": "#6cb82c",
+  "L": "#a8e850",
+  "W": "#f0ffd0"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "g": "#ffffff",
+   "G": "#ffffff",
+   "L": "#ffffff",
+   "W": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "........................",
+   "........................",
+   "........................",
+   ".........kkkkkk.........",
+   ".......kkggggggkk.......",
+   ".....kkggggggggggkk.....",
+   "....kgggGGGGGGGGgggk....",
+   "...kgggWWGGGGGGGGgggk...",
+   "...kggWWWWLLLGGWWWggk...",
+   "..kggGWWWWLLLLGWWkGggk..",
+   "..kggGGWWLLLLLGWWWGggk..",
+   "..kggGGLLLLLLLGGGGGggk..",
+   "..kggGGLLLLLLLGGGGGggk..",
+   "..kggGGGGLLLLggWWWGggk..",
+   "..kggGGggggGGggWWkGggk..",
+   "...kggGggggGGggWWWggk...",
+   "...kgggggggGGGGGGgggk...",
+   "....kgggGGGGGGGGgggk....",
+   ".....kkggggggggggkk.....",
+   ".......kkggggggkk.......",
+   ".........kkkkkk.........",
+   "........................",
+   "........................",
+   "........................"
+  ],
+  "walk1": [
+   "........................",
+   "........................",
+   "..........kkkk..........",
+   "........kkggggkk........",
+   "......kkggggggggkk......",
+   ".....kggggGGGGggggk.....",
+   "....kgggGGGGGGGGgggk....",
+   "....kggWWLLLGGGGGggk....",
+   "...kggWWWWLLLGGWWWggk...",
+   "...kggWWWWLLLLGWWkggk...",
+   "...kgGGWWLLLLLGWWWGgk...",
+   "..kggGGLLLLLLLGGGGGggk..",
+   "..kggGGGLLLLLLGGGGGggk..",
+   "...kgGGGGLLLLggWWWGgk...",
+   "...kggGggggGGggWWkggk...",
+   "...kggGggggGGggWWWggk...",
+   "....kggggggGGGGGGggk....",
+   "....kgggGGGGGGGGgggk....",
+   ".....kggggGGGGggggk.....",
+   "......kkggggggggkk......",
+   "........kkggggkk........",
+   "..........kkkk..........",
+   "........................",
+   "........................"
+  ],
+  "walk2": [
+   "........................",
+   "........................",
+   ".........kkkkkk.........",
+   ".......kkggggggkk.......",
+   "......kggggggggggk......",
+   ".....kgggGGGGGGgggk.....",
+   ".....kggGGGGGGGGggk.....",
+   "....kggWWLLLLGGGGggk....",
+   "....kgWWWWLLLGGWWWgk....",
+   "...kggWWWWLLLLGWWkggk...",
+   "...kggGWWLLLLLGWWWggk...",
+   "...kggGGLLLLLLGGGGggk...",
+   "...kggGGLLLLLLGGGGggk...",
+   "...kggGGGLLLLggWWWggk...",
+   "...kggGggggGGggWWkggk...",
+   "....kggggggGGggWWWgk....",
+   "....kggggggGGGGGGggk....",
+   ".....kggGGGGGGGGggk.....",
+   ".....kgggGGGGGGgggk.....",
+   "......kggggggggggk......",
+   ".......kkggggggkk.......",
+   ".........kkkkkk.........",
+   "........................",
+   "........................"
+  ],
+  "walk3": [
+   "........................",
+   "........................",
+   "..........kkkk..........",
+   "........kkggggkk........",
+   "......kkggggggggkk......",
+   ".....kggggGGGGggggk.....",
+   "....kgggGGGGGGGGgggk....",
+   "....kggWWLLLGGGGGggk....",
+   "...kggWWWWLLLGGWWWggk...",
+   "...kggWWWWLLLLGWWkggk...",
+   "...kgGGWWLLLLLGWWWGgk...",
+   "..kggGGLLLLLLLGGGGGggk..",
+   "..kggGGGLLLLLLGGGGGggk..",
+   "...kgGGGGLLLLggWWWGgk...",
+   "...kggGggggGGggWWkggk...",
+   "...kggGggggGGggWWWggk...",
+   "....kggggggGGGGGGggk....",
+   "....kgggGGGGGGGGgggk....",
+   ".....kggggGGGGggggk.....",
+   "......kkggggggggkk......",
+   "........kkggggkk........",
+   "..........kkkk..........",
+   "........................",
+   "........................"
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

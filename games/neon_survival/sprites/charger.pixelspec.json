@@ -1,0 +1,160 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "charger",
+ "canvas": [
+  16,
+  16
+ ],
+ "palette": {
+  "a": "#ffffff",
+  "b": "#d4d4d4",
+  "c": "#989898",
+  "d": "#5e5e5e",
+  "o": "#1a0e18"
+ },
+ "poses": {
+  "bull": [
+   "a..............a",
+   "aa............aa",
+   "aba..........abc",
+   ".abbbbbbbbbbbbc.",
+   "..cabbbbbbbbcc..",
+   "...abbbbbbbbc...",
+   "...aoobbbboob...",
+   "...aboobboobc...",
+   "...abbbbbbbbc...",
+   "...cbccccccbc...",
+   "....coaccaoc....",
+   "..bbbccccccbbb..",
+   ".abbbbbbbbbbbbc.",
+   ".ab.bbbbbbbb.bc."
+  ],
+  "bull_mad": [
+   "a..............a",
+   "aa............aa",
+   "aba..........abc",
+   ".abbbbbbbbbbbbc.",
+   "..cabbbbbbbbcc..",
+   "...abbbbbbbbc...",
+   "...ooobbbbooo...",
+   "...aoaobboaoc...",
+   "...abbbbbbbbc...",
+   "...cbccccccbc...",
+   "...oooaooaooo...",
+   "..bbbccccccbbb..",
+   ".abbbbbbbbbbbbc.",
+   ".ab.bbbbbbbb.bc."
+  ],
+  "legs0": [
+   "...bbb....bbb...",
+   "...ccc....ccc..."
+  ],
+  "legs1": [
+   "..bbb.....bbb...",
+   "..ccc..........."
+  ],
+  "legs2": [
+   "...bbb...bbb....",
+   ".........ccc...."
+  ],
+  "legs3": [
+   "..bbb......bbb..",
+   ".ccc........ccc."
+  ]
+ },
+ "layers": [
+  {
+   "name": "legs",
+   "z": 0,
+   "origin": [
+    0,
+    14
+   ],
+   "rows": "legs0"
+  },
+  {
+   "name": "bull",
+   "z": 1,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "bull"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "layers": {
+    "legs": {
+     "rows": "legs1"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "layers": {
+    "legs": {
+     "rows": "legs0"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "layers": {
+    "legs": {
+     "rows": "legs2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "layers": {
+    "legs": {
+     "rows": "legs0"
+    }
+   }
+  },
+  {
+   "name": "windup0",
+   "layers": {
+    "bull": {
+     "rows": "bull_mad"
+    }
+   }
+  },
+  {
+   "name": "windup1",
+   "layers": {
+    "bull": {
+     "rows": "bull_mad"
+    },
+    "legs": {
+     "rows": "legs1"
+    }
+   }
+  },
+  {
+   "name": "charge0",
+   "layers": {
+    "bull": {
+     "rows": "bull_mad"
+    },
+    "legs": {
+     "rows": "legs3"
+    }
+   }
+  },
+  {
+   "name": "charge1",
+   "layers": {
+    "bull": {
+     "rows": "bull_mad"
+    },
+    "legs": {
+     "rows": "legs2"
+    }
+   }
+  }
+ ]
+}

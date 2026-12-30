@@ -1,0 +1,164 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "scout",
+ "canvas": [
+  18,
+  18
+ ],
+ "anchor": [
+  9,
+  9
+ ],
+ "palette": {
+  "k": "#17110f",
+  "b": "#3a2c20",
+  "g": "#27502c",
+  "G": "#3f8040",
+  "L": "#6cb458",
+  "f": "#dcae80",
+  "w": "#ccd4d8"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "b": "#ffffff",
+   "g": "#ffffff",
+   "G": "#ffffff",
+   "L": "#ffffff",
+   "f": "#ffffff",
+   "w": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "..................",
+   "..................",
+   "..........kk......",
+   ".......k.kffkkkk..",
+   "...kkkkgkkfwwwwwk.",
+   "..kbbggGggffkkkk..",
+   ".kbbgGGGggGggk....",
+   "..kgGLLLGLLGfk....",
+   ".kkgGLLgGLLfkfk...",
+   "kgggggLgGLLfffk...",
+   "kgggggGGGGGGfbbk..",
+   "kgkkgGGGggGggbbbk.",
+   ".k..kggGggkbffbkkk",
+   ".....kkgkk.kfwwwww",
+   ".......k...kffkkkk",
+   "............kk....",
+   "..................",
+   ".................."
+  ],
+  "walk1": [
+   "..................",
+   "..................",
+   "...........kk.....",
+   ".......k..kffkkkk.",
+   ".....kkgkkkfwwwwwk",
+   "....kggGggbffkkkk.",
+   "...kgGGGggGggk....",
+   "..kgGLLLGLLGfk....",
+   ".kkgGLLgGLLfkfk...",
+   "kgggggLgGLLfffk...",
+   "kgggggGGGGGGfk....",
+   ".kkkgGGGggGggk....",
+   "....kggGggbffkkkk.",
+   ".....kkgkkkfwwwwwk",
+   ".......k..kffkkkk.",
+   "...........kk.....",
+   "..................",
+   ".................."
+  ],
+  "walk2": [
+   "..................",
+   "..................",
+   "............kk....",
+   ".......k...kffkkkk",
+   ".....kkgkk.kfwwwww",
+   "....kggGggkbffbkkk",
+   "...kgGGGggGggbbbk.",
+   ".kkgGLLLGLLGfbbk..",
+   "kggggLLgGLLfkfk...",
+   "kgggggLgGLLfffk...",
+   ".kkgGgGGGGGGfk....",
+   ".kbbgGGGggGggk....",
+   "..kbbggGggffkkkk..",
+   "...kkkkgkkfwwwwwk.",
+   ".......k.kffkkkk..",
+   "..........kk......",
+   "..................",
+   ".................."
+  ],
+  "walk3": [
+   "..................",
+   "..................",
+   "...........kk.....",
+   ".......k..kffkkkk.",
+   ".....kkgkkkfwwwwwk",
+   "....kggGggbffkkkk.",
+   "...kgGGGggGggk....",
+   "..kgGLLLGLLGfk....",
+   ".kkgGLLgGLLfkfk...",
+   "kgggggLgGLLfffk...",
+   "kgggggGGGGGGfk....",
+   ".kkkgGGGggGggk....",
+   "....kggGggbffkkkk.",
+   ".....kkgkkkfwwwwwk",
+   ".......k..kffkkkk.",
+   "...........kk.....",
+   "..................",
+   ".................."
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

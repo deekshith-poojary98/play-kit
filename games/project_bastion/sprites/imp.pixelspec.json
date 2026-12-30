@@ -1,0 +1,146 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "imp",
+ "canvas": [
+  14,
+  14
+ ],
+ "anchor": [
+  7,
+  7
+ ],
+ "palette": {
+  "k": "#17110f",
+  "p": "#3c2a6c",
+  "P": "#6048a8",
+  "Q": "#8c74d8",
+  "h": "#e4d8b8",
+  "y": "#fff060"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "p": "#ffffff",
+   "P": "#ffffff",
+   "Q": "#ffffff",
+   "h": "#ffffff",
+   "y": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "..............",
+   "........kkk...",
+   "..kkkkkkhhhk..",
+   ".kpppppkhQQk..",
+   "kppppPPppkk...",
+   ".kppPQPQPyk...",
+   ".kkpQpQQQPpk..",
+   "kpppppPQPPpk..",
+   "kpkpPPPPPyk...",
+   ".k.kpPPppppk..",
+   "....kppQhhk...",
+   ".....kkQQkhk..",
+   ".......kk.k...",
+   ".............."
+  ],
+  "walk1": [
+   "..............",
+   "........kkk...",
+   "....kkkkhhhk..",
+   "...kpppphQk...",
+   "..kppPPppk....",
+   "..kpPQPQPyk...",
+   ".kkpQpQQQPpk..",
+   "kpppppPQPPpk..",
+   ".kkpPPPPPyk...",
+   "..kppPPppk....",
+   "...kpppphhk...",
+   "....kkkkQQhk..",
+   "........kkk...",
+   ".............."
+  ],
+  "walk2": [
+   "..............",
+   ".......kkkk...",
+   ".....kkQhhhk..",
+   "....kppQhpk...",
+   "...kpPPppppk..",
+   ".kkpPQPQPyk...",
+   "kpppQpQQQPpk..",
+   ".kkpppPQPPpk..",
+   ".kppPPPPPyk...",
+   "kppppPPppkk...",
+   ".kpppppkhhQk..",
+   "..kkkkk.kQhk..",
+   ".........kk...",
+   ".............."
+  ],
+  "walk3": [
+   "..............",
+   "........kkk...",
+   "....kkkkhhhk..",
+   "...kpppphQk...",
+   "..kppPPppk....",
+   "..kpPQPQPyk...",
+   ".kkpQpQQQPpk..",
+   "kpppppPQPPpk..",
+   ".kkpPPPPPyk...",
+   "..kppPPppk....",
+   "...kpppphhk...",
+   "....kkkkQQhk..",
+   "........kkk...",
+   ".............."
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}

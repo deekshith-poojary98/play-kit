@@ -1,0 +1,1175 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "fox",
+ "canvas": [
+  32,
+  24
+ ],
+ "anchor_px": [
+  16,
+  23
+ ],
+ "palette": {
+  "k": "#141418",
+  "l": "#8fc0ff",
+  "b": "#4f86e6",
+  "B": "#2f57b0",
+  "D": "#24408c",
+  "o": "#f58a2c",
+  "O": "#b8501c",
+  "w": "#fff8ec",
+  "W": "#e2cdb8",
+  "e": "#141418",
+  "n": "#2a1a1e",
+  "y": "#ffd23f",
+  "t": "#a8683c",
+  "T": "#6e4028",
+  "r": "#8a5230",
+  "R": "#4e2c22",
+  "c": "#46e0ee",
+  "C": "#f2ffff"
+ },
+ "outline": {
+  "mode": "solid",
+  "color": "k"
+ },
+ "poses": {
+  "head": [
+   "..l.......l....",
+   ".lbb.....lbb...",
+   ".lbDB...lbDB...",
+   ".lbbbbbbbbbbB..",
+   "lbbbbbbbbbbbbB.",
+   "lbbboooooooobB.",
+   "lbbooooooooooB.",
+   "bbbowwooowwooB.",
+   "bbbowewwwewwo..",
+   "bbBowewwwewwww.",
+   "BbBbwwwwwwwwwnn",
+   ".BBbbWwwwwWW..."
+  ],
+  "head_shut": [
+   "..l.......l....",
+   ".lbb.....lbb...",
+   ".lbDB...lbDB...",
+   ".lbbbbbbbbbbB..",
+   "lbbbbbbbbbbbbB.",
+   "lbbboooooooobB.",
+   "lbbooooooooooB.",
+   "bbbowwooowwooB.",
+   "bbbowwwwwwwwo..",
+   "bbBowewwwewwww.",
+   "BbBbwwwwwwwwwnn",
+   ".BBbbWwwwwWW..."
+  ],
+  "head_pain": [
+   "..l.......l....",
+   ".lbb.....lbb...",
+   ".lbDB...lbDB...",
+   ".lbbbbbbbbbbB..",
+   "lbbbbbbbbbbbbB.",
+   "lbbboooooooobB.",
+   "lbbooooooooooB.",
+   "bbbowwooowwooB.",
+   "bbboweewweewo..",
+   "bbBowwewwwewww.",
+   "BbBbwwwwwwwwwnn",
+   ".BBbbWwwwwWW..."
+  ],
+  "cloak": [
+   ".bbbyybbbb..",
+   "lbbbyybbbbB.",
+   "lbbbbybbbbB.",
+   "bbbbbbbbbBB.",
+   "BbbbbbbbBBB.",
+   "BBBBBBBBBB.."
+  ],
+  "cloak_wind": [
+   "..bbbyybbbb..",
+   ".lbbbyybbbbB.",
+   "lbbbbbybbbbB.",
+   "Bbbbbbbbbbb..",
+   "BBBbbbbbbBB..",
+   ".BBBBBBBBB..."
+  ],
+  "cloak_wave": [
+   "..bbbyybbbb..",
+   ".lbbbyybbbbB.",
+   ".lbbbbybbbbB.",
+   "bbbbbbbbbbb..",
+   "BBbbbbbbbBB..",
+   "BB.BBBBBBB..."
+  ],
+  "tail_low": [
+   ".........",
+   "ww.......",
+   "wwoo.....",
+   "wooooo...",
+   ".oooooo..",
+   "..OOooo..",
+   "...OOO..."
+  ],
+  "tail_high": [
+   ".ww......",
+   "wwoo.....",
+   "wooo.....",
+   ".oooo....",
+   ".OoooO...",
+   "..OOooo..",
+   "....OOO.."
+  ],
+  "tail_back": [
+   ".........",
+   "www......",
+   "wwooooo..",
+   ".wooooooo",
+   "..OOOOooo",
+   ".....OO..",
+   "........."
+  ],
+  "tail_wave": [
+   ".........",
+   ".........",
+   "..ooooo..",
+   "wwooooooo",
+   "wwwOOOooo",
+   ".ww..O...",
+   "........."
+  ],
+  "near0": [
+   ".......oo.....",
+   "........oo....",
+   ".........rr...",
+   ".........rrr.."
+  ],
+  "near1": [
+   ".......oo.....",
+   ".......oo.....",
+   ".......rr.....",
+   ".......rrr...."
+  ],
+  "near2": [
+   "......oo......",
+   "......oo......",
+   "......rr......",
+   "......rrr....."
+  ],
+  "near3": [
+   ".....oo.......",
+   "....oo........",
+   "...rr.........",
+   "..rrr........."
+  ],
+  "near4": [
+   ".....oo.......",
+   "...ooo........",
+   "..rr..........",
+   "..r..........."
+  ],
+  "near5": [
+   ".....oo.......",
+   "..rroo........",
+   "..rr..........",
+   ".............."
+  ],
+  "near6": [
+   "......ooo.....",
+   ".......oo.....",
+   "......rr......",
+   ".............."
+  ],
+  "near7": [
+   ".......ooo....",
+   ".........oo...",
+   ".........rrr..",
+   ".............."
+  ],
+  "far0": [
+   ".......OO.....",
+   "........OO....",
+   ".........RR...",
+   ".........RRR.."
+  ],
+  "far1": [
+   ".......OO.....",
+   ".......OO.....",
+   ".......RR.....",
+   ".......RRR...."
+  ],
+  "far2": [
+   "......OO......",
+   "......OO......",
+   "......RR......",
+   "......RRR....."
+  ],
+  "far3": [
+   ".....OO.......",
+   "....OO........",
+   "...RR.........",
+   "..RRR........."
+  ],
+  "far4": [
+   ".....OO.......",
+   "...OOO........",
+   "..RR..........",
+   "..R..........."
+  ],
+  "far5": [
+   ".....OO.......",
+   "..RROO........",
+   "..RR..........",
+   ".............."
+  ],
+  "far6": [
+   "......OOO.....",
+   ".......OO.....",
+   "......RR......",
+   ".............."
+  ],
+  "far7": [
+   ".......OOO....",
+   ".........OO...",
+   ".........RRR..",
+   ".............."
+  ],
+  "far_stand": [
+   "...OO.........",
+   "...OO.........",
+   "...RR.........",
+   "...RRR........"
+  ],
+  "near_wide": [
+   "........ooo...",
+   ".........oo...",
+   ".........rr...",
+   ".........rrr.."
+  ],
+  "far_wide": [
+   "...OO.........",
+   "..OO..........",
+   "..RR..........",
+   "..RRR........."
+  ],
+  "staff": [
+   ".cc.",
+   "cCCc",
+   "cCcc",
+   ".cc.",
+   ".yy.",
+   ".tT.",
+   ".tT.",
+   ".tT.",
+   ".tT.",
+   ".tT.",
+   ".tT."
+  ],
+  "staff_out": [
+   "......cc.",
+   "yttttcCCc",
+   "yTTTTcCcc",
+   "......cc."
+  ],
+  "hand": [
+   "ww",
+   "wW"
+  ],
+  "hand_out": [
+   "bww",
+   "bwW"
+  ]
+ },
+ "layers": [
+  {
+   "name": "tail",
+   "z": 0,
+   "origin": [
+    2,
+    12
+   ],
+   "rows": "tail_low"
+  },
+  {
+   "name": "far",
+   "z": 1,
+   "origin": [
+    10,
+    18
+   ],
+   "rows": "far_stand"
+  },
+  {
+   "name": "near",
+   "z": 2,
+   "origin": [
+    10,
+    18
+   ],
+   "rows": "near1"
+  },
+  {
+   "name": "cloak",
+   "z": 3,
+   "origin": [
+    10,
+    12
+   ],
+   "rows": "cloak"
+  },
+  {
+   "name": "head",
+   "z": 4,
+   "origin": [
+    8,
+    1
+   ],
+   "rows": "head"
+  },
+  {
+   "name": "staff",
+   "z": 5,
+   "origin": [
+    24,
+    8
+   ],
+   "rows": "staff"
+  },
+  {
+   "name": "hand",
+   "z": 6,
+   "origin": [
+    22,
+    14
+   ],
+   "rows": "hand"
+  }
+ ],
+ "frames": [
+  {
+   "name": "stand",
+   "layers": {}
+  },
+  {
+   "name": "stand_cast",
+   "layers": {
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "breathe",
+   "layers": {
+    "tail": {
+     "rows": "tail_low",
+     "dy": 1
+    },
+    "cloak": {
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "dy": 1
+    },
+    "hand": {
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "breathe_cast",
+   "layers": {
+    "tail": {
+     "rows": "tail_low",
+     "dy": 1
+    },
+    "cloak": {
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 6
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "sway",
+   "layers": {
+    "tail": {
+     "rows": "tail_high"
+    }
+   }
+  },
+  {
+   "name": "sway_cast",
+   "layers": {
+    "tail": {
+     "rows": "tail_high"
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "blink",
+   "layers": {
+    "head": {
+     "rows": "head_shut",
+     "dy": 1
+    },
+    "tail": {
+     "dy": 1
+    },
+    "cloak": {
+     "dy": 1
+    },
+    "staff": {
+     "dy": 1
+    },
+    "hand": {
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "blink_cast",
+   "layers": {
+    "head": {
+     "rows": "head_shut",
+     "dy": 1
+    },
+    "tail": {
+     "dy": 1
+    },
+    "cloak": {
+     "dy": 1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 6
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "run0",
+   "layers": {
+    "near": {
+     "rows": "near0"
+    },
+    "far": {
+     "rows": "far4",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run0_cast",
+   "layers": {
+    "near": {
+     "rows": "near0"
+    },
+    "far": {
+     "rows": "far4",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "run1",
+   "layers": {
+    "near": {
+     "rows": "near1"
+    },
+    "far": {
+     "rows": "far5",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back",
+     "dy": 1
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1,
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "dy": 1
+    },
+    "hand": {
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "run1_cast",
+   "layers": {
+    "near": {
+     "rows": "near1"
+    },
+    "far": {
+     "rows": "far5",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back",
+     "dy": 1
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1,
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 6
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "run2",
+   "layers": {
+    "near": {
+     "rows": "near2"
+    },
+    "far": {
+     "rows": "far6",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run2_cast",
+   "layers": {
+    "near": {
+     "rows": "near2"
+    },
+    "far": {
+     "rows": "far6",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "run3",
+   "layers": {
+    "near": {
+     "rows": "near3"
+    },
+    "far": {
+     "rows": "far7",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run3_cast",
+   "layers": {
+    "near": {
+     "rows": "near3"
+    },
+    "far": {
+     "rows": "far7",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "run4",
+   "layers": {
+    "near": {
+     "rows": "near4"
+    },
+    "far": {
+     "rows": "far0",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run4_cast",
+   "layers": {
+    "near": {
+     "rows": "near4"
+    },
+    "far": {
+     "rows": "far0",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "run5",
+   "layers": {
+    "near": {
+     "rows": "near5"
+    },
+    "far": {
+     "rows": "far1",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back",
+     "dy": 1
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1,
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "dy": 1
+    },
+    "hand": {
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "run5_cast",
+   "layers": {
+    "near": {
+     "rows": "near5"
+    },
+    "far": {
+     "rows": "far1",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_back",
+     "dy": 1
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1,
+     "dy": 1
+    },
+    "head": {
+     "dy": 1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 6
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 1
+    }
+   }
+  },
+  {
+   "name": "run6",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far2",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run6_cast",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far2",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "run7",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far3",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "run7_cast",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far3",
+     "dx": -2
+    },
+    "tail": {
+     "rows": "tail_wave"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "jump",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far4"
+    },
+    "tail": {
+     "rows": "tail_low"
+    },
+    "cloak": {
+     "rows": "cloak",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "jump_cast",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far4"
+    },
+    "tail": {
+     "rows": "tail_low"
+    },
+    "cloak": {
+     "rows": "cloak",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "apex",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far5"
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "apex_cast",
+   "layers": {
+    "near": {
+     "rows": "near6"
+    },
+    "far": {
+     "rows": "far5"
+    },
+    "tail": {
+     "rows": "tail_back"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "fall",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far3"
+    },
+    "tail": {
+     "rows": "tail_high"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "fall_cast",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far3"
+    },
+    "tail": {
+     "rows": "tail_high"
+    },
+    "cloak": {
+     "rows": "cloak_wave",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  },
+  {
+   "name": "land",
+   "layers": {
+    "near": {
+     "rows": "near_wide"
+    },
+    "far": {
+     "rows": "far_wide"
+    },
+    "tail": {
+     "rows": "tail_high",
+     "dy": 2
+    },
+    "cloak": {
+     "dy": 2
+    },
+    "head": {
+     "dy": 2
+    },
+    "staff": {
+     "dy": 2
+    },
+    "hand": {
+     "dy": 2
+    }
+   }
+  },
+  {
+   "name": "land_cast",
+   "layers": {
+    "near": {
+     "rows": "near_wide"
+    },
+    "far": {
+     "rows": "far_wide"
+    },
+    "tail": {
+     "rows": "tail_high",
+     "dy": 2
+    },
+    "cloak": {
+     "dy": 2
+    },
+    "head": {
+     "dy": 2
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 7
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 2
+    }
+   }
+  },
+  {
+   "name": "hurt",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far4"
+    },
+    "head": {
+     "rows": "head_pain"
+    },
+    "tail": {
+     "rows": "tail_high"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    }
+   }
+  },
+  {
+   "name": "hurt_cast",
+   "layers": {
+    "near": {
+     "rows": "near7"
+    },
+    "far": {
+     "rows": "far4"
+    },
+    "head": {
+     "rows": "head_pain"
+    },
+    "tail": {
+     "rows": "tail_high"
+    },
+    "cloak": {
+     "rows": "cloak_wind",
+     "dx": -1
+    },
+    "staff": {
+     "rows": "staff_out",
+     "dx": -2,
+     "dy": 5
+    },
+    "hand": {
+     "rows": "hand_out",
+     "dx": -2,
+     "dy": 0
+    }
+   }
+  }
+ ],
+ "clips": {
+  "idle": {
+   "frames": [
+    "stand",
+    "breathe",
+    "sway",
+    "breathe"
+   ],
+   "duration_ms": 220,
+   "loop": true
+  },
+  "run": {
+   "frames": [
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "run4",
+    "run5",
+    "run6",
+    "run7"
+   ],
+   "duration_ms": 70,
+   "loop": true
+  }
+ }
+}

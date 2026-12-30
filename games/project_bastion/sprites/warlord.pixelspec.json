@@ -1,0 +1,276 @@
+{
+ "schema": "codeart2d.pixelspec.v1",
+ "name": "warlord",
+ "canvas": [
+  46,
+  43
+ ],
+ "anchor": [
+  23,
+  21
+ ],
+ "palette": {
+  "k": "#17110f",
+  "d": "#201c28",
+  "r": "#5c1018",
+  "R": "#901c24",
+  "S": "#b83030",
+  "i": "#383444",
+  "I": "#5c566c",
+  "J": "#8c86a0",
+  "y": "#e0a830",
+  "w": "#6c4424",
+  "v": "#a8b0b8",
+  "V": "#f0f4f8",
+  "e": "#ff5020"
+ },
+ "variants": {
+  "normal": {},
+  "flash": {
+   "k": "#ffd9c8",
+   "d": "#ffffff",
+   "r": "#ffffff",
+   "R": "#ffffff",
+   "S": "#ffffff",
+   "i": "#ffffff",
+   "I": "#ffffff",
+   "J": "#ffffff",
+   "y": "#ffffff",
+   "w": "#ffffff",
+   "v": "#ffffff",
+   "V": "#ffffff",
+   "e": "#ffffff"
+  }
+ },
+ "poses": {
+  "walk0": [
+   "..............................................",
+   "..............................................",
+   ".............k.kkkk.kk........................",
+   "............kykiiiikyyk.......................",
+   "............kyyIIIIiyyk.......................",
+   "...........kiiyyJIIIyik.kkkk..................",
+   "...........kiIyyJJIIyikkdIIdk.................",
+   "...........kiIJyyJIIyikdIJIIdk................",
+   ".........kkriIJJyyIIyikIJJJIIk................",
+   "........krrriIIIIyIIyiiIIJIIIk................",
+   ".......krrrriiIIIIIIiiidIIIIdkk...............",
+   "......krrrRRiiiIIIIiiiiidIIyyyyk..............",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyyk..............",
+   ".....krrRRRiiIIIJJIIIIyyyyyykkk...............",
+   "....krrrRRSiiIIJJJddddyyykkk..................",
+   "....krrRRSSiIIJJJdddddyddk....................",
+   "....krrRRSiiIIJJddiiiiiiddk...................",
+   "...krrRRSSiiIIJddiiIIiiiieek..................",
+   "...krrRRSSiiIIddiiIIIIiieeeek.................",
+   "...krrRRSSiiIIddiIIIIIIiieedk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRRSiiIIddiiiIIiiiieedk.................",
+   "...krrRRRRiiIIddiiiiiiiieeeek.................",
+   "...krrRRRRiiIIIddiiiiiiiieek..................",
+   "....krrRRRiiIIIIddiiiiiiddk..........k........",
+   "....krrRRRRiIIIIIddddddddk..........kVk.......",
+   "....krrrRRRiiIIIIIddddyyykkk........kVk.......",
+   ".....krrRRRiiIIIIIIIIIyyyyyykk.....kvVk.......",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyk...kvvVk.......",
+   "......krrrRRiiiIIIIiiiiikkkyyyyk..kvvVk.......",
+   ".......krrrriiIJJIIIiiiik.kdddyk..kvvVk.......",
+   "........krrriIJJJJIIIiik.kdIJIIdk.kvvVk.......",
+   ".........kkriIJJJJIIIikkkkdJJJIdkkkvvVkkkk....",
+   "...........kiIJJyyIIyikwwwdIJIIdwwwvvVwwwwk...",
+   "...........kiIIyyyIIyikwwwdIIIIdwwwvvVwwwwk...",
+   "...........kiiyyIIIIyikkkkkddddkkkkvvVkkkk....",
+   "............kiyyIIIiyk.....kkkk...kvvVk.......",
+   "............kyyiiiikyk............kvvVk.......",
+   "............kykkkkkkyyk............kvk........",
+   "............kyk.....kyk.............k.........",
+   ".............k.......k........................",
+   ".............................................."
+  ],
+  "walk1": [
+   "..............................................",
+   "..............................................",
+   ".............k.kkkk.kk........................",
+   "............kykiiiikyyk.......................",
+   "............kyyIIIIiyyk.......................",
+   "...........kiiyyJIIIyik...kkkk................",
+   "...........kiIyyJJIIyik..kdIIdk...............",
+   "...........kiIJyyJIIyik.kdIJIIdk..............",
+   ".........kkriIJJyyIIyik.kIJJJIIk..............",
+   "........krrriIIIIyIIyiikkIIJIIIk..............",
+   ".......krrrriiIIIIIIiiiikdIIIIdk..............",
+   "......krrrRRiiiIIIIiiiiikkdyyyyk..............",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyyk..............",
+   ".....krrRRRiiIIIJJIIIIyyyyyykkk...............",
+   "....krrrRRSiiIIJJJddddyyykkk..................",
+   "....krrRRSSiIIJJJdddddyddk....................",
+   "....krrRRSiiIIJJddiiiiiiddk...................",
+   "...krrRRSSiiIIJddiiIIiiiieek..................",
+   "...krrRRSSiiIIddiiIIIIiieeeek.................",
+   "...krrRRSSiiIIddiIIIIIIiieedk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRRSiiIIddiiiIIiiiieedk.................",
+   "...krrRRRRiiIIddiiiiiiiieeeek.................",
+   "...krrRRRRiiIIIddiiiiiiiieek..................",
+   "....krrRRRiiIIIIddiiiiiiddk.........k.........",
+   "....krrRRRRiIIIIIddddddddk.........kVk........",
+   "....krrrRRRiiIIIIIddddyyykkk.......kVk........",
+   ".....krrRRRiiIIIIIIIIIyyyyyykk....kvVk........",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyk..kvvVk........",
+   "......krrrRRiiiIIIIiiiiikkkyyyyk.kvvVk........",
+   ".......krrrriiIJJIIIiiiikddddkyk.kvvVk........",
+   "........krrriIJJJJIIIiikdIJIIdk..kvvVk........",
+   ".........kkriIJJJJIIIikkdJJJIdkkkkvvVkkkk.....",
+   "...........kiIJJyyIIyiwwdIJIIdwwwwvvVwwwwk....",
+   "...........kiIIyyyIIyiwwdIIIIdwwwwvvVwwwwk....",
+   "...........kiiyyIIIIyikkkddddkkkkkvvVkkkk.....",
+   "............kiyyIIIiyk...kkkk....kvvVk........",
+   "............kyyiiiikyk...........kvvVk........",
+   "............kykkkkkkyyk...........kvk.........",
+   "............kyk.....kyk............k..........",
+   ".............k.......k........................",
+   ".............................................."
+  ],
+  "walk2": [
+   "..............................................",
+   "..............................................",
+   ".............k.kkkk.kk........................",
+   "............kykiiiikyyk.......................",
+   "............kyyIIIIiyyk.......................",
+   "...........kiiyyJIIIyik.....kkkk..............",
+   "...........kiIyyJJIIyik....kdIIdk.............",
+   "...........kiIJyyJIIyik...kdIJIIdk............",
+   ".........kkriIJJyyIIyik...kIJJJIIk............",
+   "........krrriIIIIyIIyiik..kIIJIIIk............",
+   ".......krrrriiIIIIIIiiiik.kdIIIIdk............",
+   "......krrrRRiiiIIIIiiiiikkkyyyydk.............",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyyk..............",
+   ".....krrRRRiiIIIJJIIIIyyyyyykkk...............",
+   "....krrrRRSiiIIJJJddddyyykkk..................",
+   "....krrRRSSiIIJJJdddddyddk....................",
+   "....krrRRSiiIIJJddiiiiiiddk...................",
+   "...krrRRSSiiIIJddiiIIiiiieek..................",
+   "...krrRRSSiiIIddiiIIIIiieeeek.................",
+   "...krrRRSSiiIIddiIIIIIIiieedk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRRSiiIIddiiiIIiiiieedk.................",
+   "...krrRRRRiiIIddiiiiiiiieeeek.................",
+   "...krrRRRRiiIIIddiiiiiiiieek..................",
+   "....krrRRRiiIIIIddiiiiiiddk........k..........",
+   "....krrRRRRiIIIIIddddddddk........kVk.........",
+   "....krrrRRRiiIIIIIddddyyykkk......kVk.........",
+   ".....krrRRRiiIIIIIIIIIyyyyyykk...kvVk.........",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyk.kvvVk.........",
+   "......krrrRRiiiIIIIiiiiikkkyyyykkvvVk.........",
+   ".......krrrriiIJJIIIiiiddddkkkykkvvVk.........",
+   "........krrriIJJJJIIIidIJIIdk.k.kvvVk.........",
+   ".........kkriIJJJJIIIidJJJIdkkkkkvvVkkkk......",
+   "...........kiIJJyyIIywdIJIIdwwwwwvvVwwwwk.....",
+   "...........kiIIyyyIIywdIIIIdwwwwwvvVwwwwk.....",
+   "...........kiiyyIIIIyikddddkkkkkkvvVkkkk......",
+   "............kiyyIIIiyk.kkkk.....kvvVk.........",
+   "............kyyiiiikyk..........kvvVk.........",
+   "............kykkkkkkyyk..........kvk..........",
+   "............kyk.....kyk...........k...........",
+   ".............k.......k........................",
+   ".............................................."
+  ],
+  "walk3": [
+   "..............................................",
+   "..............................................",
+   ".............k.kkkk.kk........................",
+   "............kykiiiikyyk.......................",
+   "............kyyIIIIiyyk.......................",
+   "...........kiiyyJIIIyik...kkkk................",
+   "...........kiIyyJJIIyik..kdIIdk...............",
+   "...........kiIJyyJIIyik.kdIJIIdk..............",
+   ".........kkriIJJyyIIyik.kIJJJIIk..............",
+   "........krrriIIIIyIIyiikkIIJIIIk..............",
+   ".......krrrriiIIIIIIiiiikdIIIIdk..............",
+   "......krrrRRiiiIIIIiiiiikkdyyyyk..............",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyyk..............",
+   ".....krrRRRiiIIIJJIIIIyyyyyykkk...............",
+   "....krrrRRSiiIIJJJddddyyykkk..................",
+   "....krrRRSSiIIJJJdddddyddk....................",
+   "....krrRRSiiIIJJddiiiiiiddk...................",
+   "...krrRRSSiiIIJddiiIIiiiieek..................",
+   "...krrRRSSiiIIddiiIIIIiieeeek.................",
+   "...krrRRSSiiIIddiIIIIIIiieedk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRSSiiIIyyyyyyyyyyyiddk.................",
+   "...krrRRRSiiIIddiiiIIiiiieedk.................",
+   "...krrRRRRiiIIddiiiiiiiieeeek.................",
+   "...krrRRRRiiIIIddiiiiiiiieek..................",
+   "....krrRRRiiIIIIddiiiiiiddk.........k.........",
+   "....krrRRRRiIIIIIddddddddk.........kVk........",
+   "....krrrRRRiiIIIIIddddyyykkk.......kVk........",
+   ".....krrRRRiiIIIIIIIIIyyyyyykk....kvVk........",
+   ".....krrrRRRiiIiiiiIIIiiyyyyyyk..kvvVk........",
+   "......krrrRRiiiIIIIiiiiikkkyyyyk.kvvVk........",
+   ".......krrrriiIJJIIIiiiikddddkyk.kvvVk........",
+   "........krrriIJJJJIIIiikdIJIIdk..kvvVk........",
+   ".........kkriIJJJJIIIikkdJJJIdkkkkvvVkkkk.....",
+   "...........kiIJJyyIIyiwwdIJIIdwwwwvvVwwwwk....",
+   "...........kiIIyyyIIyiwwdIIIIdwwwwvvVwwwwk....",
+   "...........kiiyyIIIIyikkkddddkkkkkvvVkkkk.....",
+   "............kiyyIIIiyk...kkkk....kvvVk........",
+   "............kyyiiiikyk...........kvvVk........",
+   "............kykkkkkkyyk...........kvk.........",
+   "............kyk.....kyk............k..........",
+   ".............k.......k........................",
+   ".............................................."
+  ]
+ },
+ "layers": [
+  {
+   "name": "body",
+   "z": 0,
+   "origin": [
+    0,
+    0
+   ],
+   "rows": "walk0"
+  }
+ ],
+ "frames": [
+  {
+   "name": "walk0",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk0"
+    }
+   }
+  },
+  {
+   "name": "walk1",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk1"
+    }
+   }
+  },
+  {
+   "name": "walk2",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk2"
+    }
+   }
+  },
+  {
+   "name": "walk3",
+   "duration_ms": 110,
+   "layers": {
+    "body": {
+     "rows": "walk3"
+    }
+   }
+  }
+ ]
+}
