@@ -66,8 +66,10 @@ _POLYGON_CACHE = 512
 _TRANSFORM_CACHE = 256
 
 Rgba = tuple[int, int, int, int]
+Rgb = tuple[int, int, int]
 Premultiplied = tuple[float, float, float, float]
 Point = tuple[float, float]
+Point3 = tuple[float, float, float]
 _Mask = tuple[pygame.Surface, "pygame.Surface | None", int, int]  # fill, outline band, offset
 
 
@@ -91,6 +93,7 @@ class SoftwareBackend:
         self._masks: dict[tuple[float, ...], _Mask] = {}
         self._stamps: dict[tuple[object, ...], tuple[pygame.Surface, int, int]] = {}
         self._images: dict[int, pygame.Surface] = {}
+        self._versions: dict[int, int] = {}  # which pixels each surface holds
         self._transformed: dict[tuple[object, ...], pygame.Surface] = {}
         self._polygon_masks: dict[tuple[object, ...], _Mask] = {}
         self._closed = False
@@ -138,6 +141,7 @@ class SoftwareBackend:
         self._masks.clear()
         self._stamps.clear()
         self._images.clear()
+        self._versions.clear()
         self._transformed.clear()
         self._polygon_masks.clear()
 
@@ -164,13 +168,15 @@ class SoftwareBackend:
         released = set(image_ids)
         for image_id in released:
             self._images.pop(image_id, None)
+            self._versions.pop(image_id, None)
         for key in [key for key in self._transformed if key[0] in released]:
             del self._transformed[key]
 
     # Images ---------------------------------------------------------------------------
 
     def _draw_image(self, record: tuple[float, ...], image: ImageData) -> None:
-        x, y, hw, hh, _, rotation, smooth = record[:7]
+        x, y, hw, hh, _, rotation, sampling = record[:7]
+        flash, smooth = divmod(int(sampling), 2)
         source = (record[12], record[13], record[14], record[15])
         s = self._scale
         x, y, hw, hh = x * s, y * s, hw * s, hh * s
@@ -198,14 +204,26 @@ class SoftwareBackend:
             return
         c, sn = math.cos(rotation), math.sin(rotation)
         cx, cy = x + du * c - dv * sn, y + du * sn + dv * c
-        tint = _premultiplied(record[8], record[9], record[10], record[11])
+        red, green, blue, alpha = record[8:12]
+        tint: Rgba | None = None
+        if red <= 1.0 >= green and blue <= 1.0 and not flash:
+            tint = _premultiplied(red, green, blue, alpha)
         flips = (right < left, bottom < top)
-        key = (image.id, crop, flips, size, rotation, smooth, tint)
+        if self._versions.get(image.id, image.version) != image.version:
+            self._release_images([image.id])
+        look = tint or (red, green, blue, alpha, flash, record[7])
+        key = (image.id, crop, flips, size, rotation, smooth, look)
         surface = self._transformed.get(key)
         if surface is None:
-            surface = self._transform_image(image, crop, flips, size, rotation, smooth > 0.5, tint)
+            surface = self._transform_image(
+                image, crop, flips, size, rotation, bool(smooth), tint or (255, 255, 255, 255)
+            )
             if surface is None:
                 return
+            if tint is None:
+                color = int(record[7])
+                target = (color >> 16, color >> 8 & 255, color & 255)
+                surface = _brighten(surface, (red, green, blue), alpha, flash / 255.0, target)
             if len(self._transformed) >= _TRANSFORM_CACHE:
                 self._transformed.clear()
             self._transformed[key] = surface
@@ -229,6 +247,7 @@ class SoftwareBackend:
             # frombytes copies: the surface never aliases the image's pixels.
             source = pygame.image.frombytes(image.pixels, image.size, "RGBA")
             self._images[image.id] = source
+            self._versions[image.id] = image.version
         area = pygame.Rect(crop[0], crop[1], crop[2] - crop[0], crop[3] - crop[1])
         area = area.clip(source.get_rect())
         if not area.w or not area.h:
@@ -427,6 +446,41 @@ def _byte(unit: float) -> int:
 
 def _rgba(r: float, g: float, b: float, a: float) -> Rgba:
     return (int(r * 255.0 + 0.5), int(g * 255.0 + 0.5), int(b * 255.0 + 0.5), int(a * 255.0 + 0.5))
+
+
+def _brighten(
+    surface: pygame.Surface, tint: Point3, alpha: float, flash: float, flash_color: Rgb
+) -> pygame.Surface:
+    """A premultiplied surface with a tint that may exceed 1, and blended toward a color.
+
+    Surfaces can only be multiplied by up to 1, so a tint of 2.5 is the sum of the
+    surface twice and half of it. A premultiplied color may not exceed its alpha, which
+    is what white looks like: `white` holds that limit.
+    """
+    white = surface.copy()
+    white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    white = white.premul_alpha()
+    result: pygame.Surface | None = None
+    for whole in range(max(1, math.ceil(max(tint)))):
+        part = surface.copy()
+        r, g, b = (_byte(min(1.0, max(0.0, channel - whole))) for channel in tint)
+        part.fill((r, g, b, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        if result is None:
+            result = part
+        else:
+            result.blit(part, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    assert result is not None
+    result.blit(white, (0, 0), special_flags=pygame.BLEND_RGB_MIN)
+    if flash:
+        keep = _byte(1.0 - flash)
+        result.fill((keep, keep, keep, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        r, g, b = (_byte(channel / 255.0 * flash) for channel in flash_color)
+        white.fill((r, g, b, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        result.blit(white, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    if alpha < 1.0:
+        k = _byte(alpha)
+        result.fill((k, k, k, k), special_flags=pygame.BLEND_RGBA_MULT)
+    return result
 
 
 def _premultiplied(r: float, g: float, b: float, a: float) -> Rgba:

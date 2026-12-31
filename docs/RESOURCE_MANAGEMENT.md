@@ -1,6 +1,6 @@
 # Resource management design
 
-Status: **images and text are implemented.** Audio is not. The rules below
+Status: **images, text, and sound are implemented.** The rules below
 still describe the design. Where the implementation differs, the current
 behavior is called out.
 
@@ -12,10 +12,16 @@ Current image behavior:
 - `image.unload()` drops renderer copies. The image stays usable.
 - The CPU renderer copies pixels with `pygame.image.frombytes`. It does not
   view the image buffer with `frombuffer`.
-- Text uses the default font only. There is no public `pk.Font`.
-- Glyphs are cached in one atlas per pixel size. The atlas stays alive for the
+- `image.update(pixels)` replaces the pixel buffer and raises the image's version.
+  Renderers then refresh their copies. Images shared through the load cache refuse it.
+- `pk.load_font(path)` and `pk.Font.from_image(...)` return a `pk.Font`. A font holds
+  no size; the size belongs to the text. Loaded font files are kept for the process.
+- Glyphs are cached in one atlas per font and pixel size. The atlas stays alive for the
   process so immediate `canvas.text` calls reuse it. Renderers drop their copies
   when they close.
+- `pk.load_sound(path)` decodes a file into memory, 16-bit stereo at 44,100 Hz (10 seconds
+  take 1.7 MB), and shares it like an image. The sound device keeps its own copy, made at
+  the first `play`. Music is streamed from its file.
 - Async loading, preload, and texture-budget eviction are not implemented.
 
 ## 1. Goals and non-negotiables
@@ -40,7 +46,7 @@ Current image behavior:
 | Object | Owned by | Contains | Lifetime |
 |---|---|---|---|
 | `pk.Image` (public) | the user (normal Python references) | size, a `ResourceId`, an immutable pixel buffer (`bytes`, RGBA8, premultiplied alpha), a `version` | until the last reference goes away |
-| `pk.Font` (public) | the user | font file data, size, a glyph atlas (`Image`) grown on demand | same |
+| `pk.Font` (public) | the user | font file data, one glyph atlas for each size, grown on demand | same |
 | `ResourceId` (internal) | `Image` | process-unique integer | same as its image |
 | GPU texture (internal) | the renderer's `TextureCache` | backend object created from the image's pixels | until evicted, the image dies, or the renderer closes |
 | CPU surface (internal) | the CPU renderer's cache | a pygame `Surface` copied from the image's `bytes` | same |
@@ -49,8 +55,8 @@ Rules:
 
 - Renderers hold **no strong reference** to a public `Image`; caches are keyed
   by `ResourceId`. An image the user drops is collected normally.
-- An `Image`'s pixel buffer is immutable. Dynamic images (render targets,
-  editable pixels) are a later, separate type with an explicit version bump.
+- An `Image`'s pixel buffer is immutable. `Image.update` replaces the whole buffer and
+  raises the version. Render targets are a later, separate type.
 - Sub-images (`image.region(x, y, w, h)`, sprite sheets, atlas entries) share
   the parent's `ResourceId` and carry a UV rectangle. They cost no memory and
   keep batching intact.
@@ -80,7 +86,7 @@ An image record reuses the existing 16-float layout (no stride change):
 
 Why a per-frame table rather than raw ids in records: the renderer can upload
 every new texture for the frame before drawing, the GPU renderer can split the
-instanced draw into **runs** of equal texture (one draw call per run, still one
+instanced draw into **runs** (one draw call per run of up to 16 images, still one
 per frame when everything comes from one atlas), and the CPU renderer gets
 direct access to the pixels without a global registry.
 
@@ -130,7 +136,7 @@ pk.load_image(path) -> Image
   cache=False)` forces a fresh, independent image.
 - **Texture cache:** per renderer, `ResourceId -> (version, backend object,
   last_used_frame, bytes)`. A version mismatch re-uploads.
-- **Fonts:** `pk.Font(path, size)` is cached the same way, keyed by
+- **Fonts:** `pk.load_font(path)` is cached the same way, keyed by
   `(resolved path, size)`. Glyphs are rasterized on the CPU (pygame-ce
   freetype, internally) into the font's glyph atlas `Image` on first use, so
   text becomes textured quads from one atlas, which renders identically on both

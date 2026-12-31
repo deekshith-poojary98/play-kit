@@ -1,7 +1,9 @@
 """Keyboard and mouse state, queried by name: ``app.keyboard.is_down("left")``.
 
 State is updated once per frame, before ``on_update`` runs, so every callback in
-a frame sees the same consistent snapshot.
+a frame sees the same consistent snapshot. Fixed updates do not line up with
+frames, so changes are kept a second time for them: the first step after a change
+sees it, and no other step does.
 """
 
 from __future__ import annotations
@@ -9,7 +11,16 @@ from __future__ import annotations
 import string
 
 from .errors import InputError, did_you_mean
-from .events import Event, FocusLost, KeyDown, KeyUp, MouseDown, MouseMove, MouseUp
+from .events import (
+    Event,
+    FocusLost,
+    KeyDown,
+    KeyUp,
+    MouseDown,
+    MouseMove,
+    MouseMoveBy,
+    MouseUp,
+)
 
 KEY_NAMES: frozenset[str] = frozenset(
     [*string.ascii_lowercase, *string.digits]
@@ -72,15 +83,53 @@ def _resolve_button(name: str) -> str:
     )
 
 
-class Keyboard:
-    """Which keys are held, and which changed this frame. Available as ``app.keyboard``."""
+class _Device:
+    """Names that are held down, and what changed since the last frame and the last step."""
 
-    __slots__ = ("_down", "_pressed", "_released")
+    __slots__ = ("_down", "_pressed", "_released", "_step_pressed", "_step_released")
 
     def __init__(self) -> None:
         self._down: set[str] = set()
         self._pressed: set[str] = set()
         self._released: set[str] = set()
+        self._step_pressed: set[str] = set()
+        self._step_released: set[str] = set()
+
+    def _begin_frame(self) -> None:
+        self._pressed.clear()
+        self._released.clear()
+
+    def _swap_step(self) -> None:
+        """Exchange the changes of this frame for those since the last fixed step, or back."""
+        self._pressed, self._step_pressed = self._step_pressed, self._pressed
+        self._released, self._step_released = self._step_released, self._released
+
+    def _end_step(self) -> None:
+        """Forget what the fixed step that just ran has seen."""
+        self._step_pressed.clear()
+        self._step_released.clear()
+
+    def _press(self, name: str) -> None:
+        if name not in self._down:
+            self._down.add(name)
+            self._pressed.add(name)
+            self._step_pressed.add(name)
+
+    def _release(self, name: str) -> None:
+        if name in self._down:
+            self._down.discard(name)
+            self._released.add(name)
+            self._step_released.add(name)
+
+    def _release_all(self) -> None:
+        for name in list(self._down):
+            self._release(name)
+
+
+class Keyboard(_Device):
+    """Which keys are held, and which changed this frame. Available as ``app.keyboard``."""
+
+    __slots__ = ()
 
     def is_down(self, *keys: str) -> bool:
         """True while any of the given keys is held: ``is_down("left", "a")``."""
@@ -99,36 +148,20 @@ class Keyboard:
         """The physical keys held right now, e.g. ``frozenset({'left_shift', 'a'})``."""
         return frozenset(self._down)
 
-    def _begin_frame(self) -> None:
-        self._pressed.clear()
-        self._released.clear()
 
-    def _press(self, key: str) -> None:
-        if key not in self._down:
-            self._down.add(key)
-            self._pressed.add(key)
-
-    def _release(self, key: str) -> None:
-        if key in self._down:
-            self._down.discard(key)
-            self._released.add(key)
-
-    def _release_all(self) -> None:
-        for key in list(self._down):
-            self._release(key)
-
-
-class Mouse:
+class Mouse(_Device):
     """Pointer position (in canvas pixels) and button state. Available as ``app.mouse``."""
 
-    __slots__ = ("_down", "_pressed", "_released", "_x", "_y")
+    __slots__ = ("_dx", "_dy", "_locked", "_placed", "_step_dx", "_step_dy", "_visible", "_x", "_y")
 
     def __init__(self) -> None:
-        self._x = 0.0
-        self._y = 0.0
-        self._down: set[str] = set()
-        self._pressed: set[str] = set()
-        self._released: set[str] = set()
+        super().__init__()
+        self._x = self._y = 0.0
+        self._dx = self._dy = 0.0
+        self._step_dx = self._step_dy = 0.0
+        self._placed = False  # whether the position is known yet
+        self._locked = False
+        self._visible = True
 
     @property
     def x(self) -> float:
@@ -142,6 +175,43 @@ class Mouse:
     def position(self) -> tuple[float, float]:
         return (self._x, self._y)
 
+    @property
+    def dx(self) -> float:
+        """How far the mouse moved to the right since the last frame, in pixels."""
+        return self._dx
+
+    @property
+    def dy(self) -> float:
+        """How far the mouse moved down since the last frame, in pixels."""
+        return self._dy
+
+    @property
+    def locked(self) -> bool:
+        """Set to True to hide the pointer and hold it in the window.
+
+        ``x`` and ``y`` then stand still, while ``dx`` and ``dy`` keep reporting
+        movement without a limit: for looking around or steering. Unlock it
+        whenever the player needs the pointer, such as in a menu.
+        """
+        return self._locked
+
+    @locked.setter
+    def locked(self, value: bool) -> None:
+        if value is not True and value is not False:
+            raise TypeError(f"mouse.locked must be True or False, got {value!r}.")
+        self._locked = value
+
+    @property
+    def visible(self) -> bool:
+        """Whether the pointer shows over the window. A locked mouse never shows it."""
+        return self._visible
+
+    @visible.setter
+    def visible(self, value: bool) -> None:
+        if value is not True and value is not False:
+            raise TypeError(f"mouse.visible must be True or False, got {value!r}.")
+        self._visible = value
+
     def is_down(self, button: str = "left") -> bool:
         return _resolve_button(button) in self._down
 
@@ -152,25 +222,30 @@ class Mouse:
         return _resolve_button(button) in self._released
 
     def _begin_frame(self) -> None:
-        self._pressed.clear()
-        self._released.clear()
+        super()._begin_frame()
+        self._dx = self._dy = 0.0
+
+    def _swap_step(self) -> None:
+        super()._swap_step()
+        self._dx, self._step_dx = self._step_dx, self._dx
+        self._dy, self._step_dy = self._step_dy, self._dy
+
+    def _end_step(self) -> None:
+        super()._end_step()
+        self._step_dx = self._step_dy = 0.0
 
     def _move(self, x: float, y: float) -> None:
-        self._x, self._y = x, y
+        if self._locked:
+            return  # the pointer stands still, and movement arrives as distances
+        if self._placed:
+            self._move_by(x - self._x, y - self._y)
+        self._x, self._y, self._placed = x, y, True
 
-    def _press(self, button: str) -> None:
-        if button not in self._down:
-            self._down.add(button)
-            self._pressed.add(button)
-
-    def _release(self, button: str) -> None:
-        if button in self._down:
-            self._down.discard(button)
-            self._released.add(button)
-
-    def _release_all(self) -> None:
-        for button in list(self._down):
-            self._release(button)
+    def _move_by(self, dx: float, dy: float) -> None:
+        self._dx += dx
+        self._dy += dy
+        self._step_dx += dx
+        self._step_dy += dy
 
 
 def apply_event(keyboard: Keyboard, mouse: Mouse, event: Event) -> None:
@@ -181,6 +256,8 @@ def apply_event(keyboard: Keyboard, mouse: Mouse, event: Event) -> None:
         keyboard._release(event.key)
     elif isinstance(event, MouseMove):
         mouse._move(event.x, event.y)
+    elif isinstance(event, MouseMoveBy):
+        mouse._move_by(event.dx, event.dy)
     elif isinstance(event, MouseDown):
         mouse._move(event.x, event.y)
         mouse._press(event.button)

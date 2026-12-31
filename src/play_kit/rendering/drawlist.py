@@ -19,9 +19,12 @@ Each record is ``SHAPE_STRIDE`` 32-bit floats. Circles and rectangles::
     8-11   fill rgba     0..1, straight (not premultiplied) alpha
     12-15  outline rgba  0..1, straight alpha
 
-Images (``KIND_IMAGE``) use slot 6 for smoothing (1.0 = linear filtering, 0.0 =
-nearest texel), slots 8-11 for the tint (straight alpha, opacity applied), and
-slots 12-15 for the source rectangle in texels of the image: left, top, right,
+Images (``KIND_IMAGE``) use slot 6 for ``smooth + 2 * flash``: smooth is 1 for linear
+filtering and 0 for the nearest texel, and flash is a whole number from 0 to 255, how
+far the image is blended toward the flash color, which slot 7 holds as ``0xRRGGBB``.
+Slots 8-11 are the tint (straight alpha, opacity applied) with its color already
+multiplied by the brightness, so it may exceed 1; the result is limited to white. The
+remaining slots, 12-15, are the source rectangle in texels of the image: left, top, right,
 bottom, with right < left or bottom < top for a flipped image. The image itself
 is the entry of `DrawList.images` in effect at that record.
 
@@ -45,6 +48,11 @@ viewport) or replaced by an equivalent shape near it (see `_fit`). Every
 renderer therefore receives the same, float32-representable geometry,
 whatever values the application used.
 
+Objects and the canvas add records in their own coordinates. `DrawList.transform`, set by
+the camera and by groups, places them on screen before they are packed, in 64-bit floats,
+so renderers know nothing of cameras. Records may also be added out of order: `set_layer`
+names the layer of what follows, and `arrange` sorts by it before the frame is rendered.
+
 A frame with no image and no polygon has empty `images` and `polygon_runs`;
 renderers then draw every record in one go, exactly as before either existed.
 """
@@ -53,6 +61,7 @@ from __future__ import annotations
 
 import math
 import struct
+from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
@@ -60,6 +69,7 @@ from typing import TYPE_CHECKING, Any
 from ..color import Color
 
 if TYPE_CHECKING:
+    from ..click import ClickArea
     from .resources import ImageData
 
 SHAPE_STRIDE = 16
@@ -92,6 +102,12 @@ _EXACT_ABOVE = 2.0**46
 _NO_COLOR = (0.0, 0.0, 0.0, 0.0)
 _pack_shape = struct.Struct(f"{SHAPE_STRIDE}f").pack_into
 _Geometry = tuple[float, float, float, float, float]  # x, y, half_width, half_height, outline
+Transform = tuple[float, float, float, float, float, float, float]
+"""``(a, b, tx, ty, scale, degrees, opacity)``: a point (x, y) goes to
+``(a * x - b * y + tx, b * x + a * y + ty)``, where a and b are the scale times the cosine
+and the sine of the rotation."""
+GroupState = tuple["Transform | None", "Transform | None", float]
+MAX_TEXT_DETAIL = 8
 _Num = Callable[[float], Any]  # float, or Fraction for exact arithmetic
 
 
@@ -104,15 +120,21 @@ class DrawList:
     """
 
     __slots__ = (
+        "_areas",
         "_batch_slots",
         "_buffer",
+        "_camera",
         "_last_image",
+        "_layers",
+        "_local",
+        "_scroll",
         "_vertices",
         "clear_color",
         "count",
         "images",
         "pixel_scale",
         "polygon_runs",
+        "transform",
         "vertex_batches",
         "viewport",
     )
@@ -134,6 +156,13 @@ class DrawList:
         self._vertices = bytearray()
         self._batch_slots = _BATCH_SLOTS  # the first polygon starts a batch
         self._last_image: ImageData | None = None
+        self.transform: Transform | None = None
+        """Where added records go, or None to leave them where they are."""
+        self._camera: tuple[float, float, float] | None = None
+        self._local: Transform | None = None
+        self._scroll = 1.0
+        self._layers: list[tuple[float, int]] = []
+        self._areas: list[tuple[float, tuple[float, float, float, float, ClickArea]]] = []
 
     @property
     def data(self) -> memoryview[float]:
@@ -161,6 +190,146 @@ class DrawList:
             self.polygon_runs.clear()
             self.vertex_batches = 0
             self._batch_slots = _BATCH_SLOTS
+        self.transform = self._camera = self._local = None
+        self._scroll = 1.0
+        self._layers.clear()
+        self._areas.clear()
+
+    # Camera and groups -----------------------------------------------------------
+
+    def look_at(self, x: float, y: float, zoom: float) -> None:
+        """Show ``(x, y)`` in the middle of the viewport, for the records that follow."""
+        self._camera = (x, y, zoom)
+        self._place()
+
+    @property
+    def scroll(self) -> float:
+        """How much the camera moves the records that follow."""
+        return self._scroll
+
+    @scroll.setter
+    def scroll(self, value: float) -> None:
+        self._scroll = value
+        self._place()
+
+    def enter_group(
+        self, x: float, y: float, scale: float, degrees: float, opacity: float, scroll: float
+    ) -> GroupState:
+        """Add records relative to a group, until `leave_group` with the returned state."""
+        state = (self.transform, self._local, self._scroll)
+        angle = _radians(degrees) or 0.0
+        a, b = scale * math.cos(angle), scale * math.sin(angle)
+        local = (a, b, x, y, scale, degrees, opacity)
+        self._local = local if self._local is None else _combine(self._local, local)
+        self._scroll *= scroll
+        self._place()
+        return state
+
+    def leave_group(self, state: GroupState) -> None:
+        self.transform, self._local, self._scroll = state
+
+    @property
+    def text_detail(self) -> int:
+        """How many times larger than usual glyphs are needed, to look sharp when zoomed in.
+
+        Always a power of two: every other size would need its own glyph atlas."""
+        size = 1.0 if self.transform is None else self.transform[4]
+        detail = 1
+        while detail < size and detail < MAX_TEXT_DETAIL:
+            detail *= 2
+        return detail
+
+    def _place(self) -> None:
+        view, local = self._view(), self._local
+        if view is None or local is None:
+            self.transform = view if local is None else local
+        else:
+            self.transform = _combine(view, local)
+
+    def _view(self) -> Transform | None:
+        if self._camera is None or self.viewport is None:
+            return None
+        x, y, zoom = self._camera
+        middle_x, middle_y = self.viewport[0] / 2, self.viewport[1] / 2
+        scroll = self._scroll
+        size = zoom**scroll
+        # Whole physical pixels: neighboring tiles then never blend at their common edge.
+        fine = self.pixel_scale
+        tx = middle_x - (middle_x + (x - middle_x) * scroll) * size
+        ty = middle_y - (middle_y + (y - middle_y) * scroll) * size
+        if abs(tx) < _EXACT_ABOVE and abs(ty) < _EXACT_ABOVE:
+            tx, ty = math.floor(tx * fine + 0.5) / fine, math.floor(ty * fine + 0.5) / fine
+        if size == 1.0 and tx == 0.0 and ty == 0.0:
+            return None
+        return (size, 0.0, tx, ty, size, 0.0, 1.0)
+
+    def _hidden(self, x: float, y: float, reach: float) -> bool:
+        """Whether something with this reach is surely outside the viewport."""
+        if self.viewport is None:
+            return False
+        width, height = self.viewport
+        reach += 1.0  # for smooth edges
+        return x + reach < 0.0 or y + reach < 0.0 or x - reach > width or y - reach > height
+
+    # Layers ----------------------------------------------------------------------
+
+    def set_layer(self, layer: float) -> None:
+        """Name the layer of the records that follow."""
+        self._layers.append((layer, self.count))
+
+    def arrange(self) -> None:
+        """Sort the records by layer. Equal layers keep the order in which they were added."""
+        starts = self._layers
+        ends = [start for _, start in starts[1:]] + [self.count]
+        pieces = [
+            (layer, start, end)
+            for (layer, start), end in zip(starts, ends, strict=True)
+            if start < end
+        ]
+        ordered = sorted(pieces, key=lambda piece: piece[0])
+        if ordered == pieces:
+            return
+        old = memoryview(self._buffer)
+        buffer = bytearray(len(old))
+        image_starts = [start for start, _ in self.images]
+        images: list[tuple[int, ImageData]] = []
+        runs: list[list[int]] = []
+        position = 0
+        for _, start, end in ordered:
+            size = end - start
+            buffer[position * SHAPE_BYTES : (position + size) * SHAPE_BYTES] = old[
+                start * SHAPE_BYTES : end * SHAPE_BYTES
+            ]
+            shift = position - start
+            for first, image in self.images[max(0, bisect_right(image_starts, start) - 1) :]:
+                if first >= end:
+                    break
+                if not images or images[-1][1] is not image:
+                    images.append((max(first, start) + shift, image))
+            for first, last, batch in self.polygon_runs:
+                if first < end and last > start:
+                    runs.append([max(first, start) + shift, min(last, end) + shift, batch])
+            position += size
+        self._buffer = buffer
+        self.images[:] = images
+        self.polygon_runs[:] = runs
+
+    # Clickable areas ---------------------------------------------------------------
+
+    def add_area(self, area: ClickArea) -> None:
+        """Note where an area is. It leaves no record: renderers never see areas."""
+        a, b, tx, ty = (1.0, 0.0, 0.0, 0.0) if self.transform is None else self.transform[:4]
+        if a or b:
+            layer = self._layers[-1][0] if self._layers else 0
+            self._areas.append((layer, (a, b, tx, ty, area)))
+
+    def placed_areas(self) -> list[tuple[float, float, float, float, ClickArea]]:
+        """``(a, b, tx, ty, area)`` for every area of the frame, the one on top first.
+        The numbers are the start of its `Transform`."""
+        areas = sorted(self._areas, key=lambda entry: entry[0])
+        return [placed for _, placed in reversed(areas)]
+
+    # Records ---------------------------------------------------------------------
 
     def add_shape(
         self,
@@ -182,10 +351,22 @@ class DrawList:
             outline_width = 0.0
         else:
             orr, og, ob, oa = outline._unit
+        transform = self.transform
+        if transform is not None:
+            opacity *= transform[6]
         fa *= opacity
         oa *= opacity
         if fa <= 0.0 and oa <= 0.0:
             return
+        if transform is not None:
+            a, b, tx, ty, size, turn, _ = transform
+            x, y = a * x - b * y + tx, b * x + a * y + ty
+            half_width *= size
+            half_height *= size
+            outline_width *= size
+            rotation_degrees += turn
+            if self._hidden(x, y, half_width + half_height):
+                return
         # False for nan and inf too. The literal is FAST_LIMIT, spelled out to
         # avoid a global lookup on the per-shape hot path.
         if not (
@@ -231,13 +412,41 @@ class DrawList:
         tint: Color,
         opacity: float,
         smooth: bool,
+        brightness: float = 1.0,
+        flash: float = 0.0,
+        flash_color: Color | None = None,
+        crisp: bool = False,
     ) -> None:
         """Append part of an image, ``source`` (texels: left, top, right, bottom), stretched
-        over a rectangle. Invisible, empty and unreachable images are dropped."""
+        over a rectangle. Invisible, empty and unreachable images are dropped.
+
+        ``crisp`` puts the edges on whole physical pixels, for glyphs, unless the image is
+        turned or its pixels do not match them anyway."""
         tr, tg, tb, ta = tint._unit
+        transform = self.transform
+        if transform is not None:
+            opacity *= transform[6]
         ta *= opacity
         if ta <= 0.0:
             return
+        if brightness != 1.0:
+            tr, tg, tb = tr * brightness, tg * brightness, tb * brightness
+        sampling, packed = 1.0 if smooth else 0.0, 0.0
+        if flash > 0.0 and flash_color is not None:
+            sampling += 2.0 * round(flash * 255.0)
+            packed = float(flash_color.r << 16 | flash_color.g << 8 | flash_color.b)
+        if transform is not None:
+            a, b, tx, ty, size, turn, _ = transform
+            x, y = a * x - b * y + tx, b * x + a * y + ty
+            half_width *= size
+            half_height *= size
+            if self._hidden(x, y, half_width + half_height):
+                return
+            rotation_degrees += turn
+            crisp = crisp and size == self.text_detail
+        if crisp and rotation_degrees == 0.0:
+            x = _snap(x, half_width, self.pixel_scale)
+            y = _snap(y, half_height, self.pixel_scale)
         if not (
             abs(x) + abs(y) + half_width + half_height < FAST_LIMIT
             and half_width > 0.0 < half_height
@@ -258,7 +467,7 @@ class DrawList:
         _pack_shape(
             self._next_record(), self.count * SHAPE_BYTES,
             x, y, half_width, half_height,
-            KIND_IMAGE, rotation, 1.0 if smooth else 0.0, 0.0,
+            KIND_IMAGE, rotation, sampling, packed,
             tr, tg, tb, ta,
             left, top, right, bottom,
         )  # fmt: skip
@@ -287,6 +496,14 @@ class DrawList:
             outline_width = 0.0
         else:
             orr, og, ob, oa = outline._unit
+        transform = self.transform
+        if transform is not None:
+            a, b, tx, ty, size, turn, fade = transform
+            x, y = a * x - b * y + tx, b * x + a * y + ty
+            points = [value * size for value in points]
+            outline_width *= size
+            rotation_degrees += turn
+            opacity *= fade
         fa *= opacity
         oa *= opacity
         if fa <= 0.0 and oa <= 0.0:
@@ -357,6 +574,24 @@ class DrawList:
             buffer[:offset] = self._buffer[:offset]
             self._buffer = buffer
         return self._buffer
+
+
+def _combine(outer: Transform, inner: Transform) -> Transform:
+    """The transform that applies ``inner`` first and then ``outer``."""
+    a, b, tx, ty, scale, degrees, opacity = outer
+    c, d, x, y, inner_scale, inner_degrees, inner_opacity = inner
+    return (
+        a * c - b * d, b * c + a * d,
+        a * x - b * y + tx, b * x + a * y + ty,
+        scale * inner_scale, degrees + inner_degrees, opacity * inner_opacity,
+    )  # fmt: skip
+
+
+def _snap(center: float, half: float, pixel_scale: float) -> float:
+    """Place an unrotated glyph on the same physical pixel grid the CPU renderer uses."""
+    physical = 2.0 * half * pixel_scale
+    left = math.floor(center * pixel_scale - physical / 2 + 0.5)
+    return (left + physical / 2) / pixel_scale
 
 
 def _radians(degrees: float) -> float | None:

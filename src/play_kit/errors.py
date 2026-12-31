@@ -38,6 +38,10 @@ class BackendFallbackWarning(UserWarning):
     """Play-Kit could not use the GPU renderer and switched to the CPU renderer."""
 
 
+class SoundUnavailableWarning(UserWarning):
+    """No sound device could be opened. The application runs on in silence."""
+
+
 def did_you_mean(name: str, options: Iterable[str]) -> str:
     """Return a " Did you mean ...?" hint for a misspelled name, or an empty string."""
     matches = difflib.get_close_matches(name, list(options), n=1, cutoff=0.6)

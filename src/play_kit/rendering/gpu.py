@@ -8,8 +8,10 @@ not by the GPU.
 
 Frames with images or polygons are drawn as runs of the same uploaded records:
 each run re-points the instance attributes at its first record (nothing is
-written between draws). Shapes and images share one program, so a run only ends
-where the image changes or a polygon starts. Polygons have their own program;
+written between draws). Shapes and images share one program, and OpenGL 3.3 lets it
+read 16 textures at once: a run only ends where a 17th image is needed or a polygon
+starts. Runs with several images carry one more byte per record, which names the
+texture to read. Polygons have their own program;
 their vertices are uploaded once per frame and each batch of 2,048 is bound as a
 16 KiB uniform block, OpenGL 3.3's guaranteed minimum.
 """
@@ -29,11 +31,14 @@ from .backend import BackendKind
 from .drawlist import BATCH_VERTICES, SHAPE_BYTES, UNIFORM_BLOCK_BYTES, DrawList
 from .resources import MAX_IMAGE_SIZE, ImageData, drain, register_renderer, unregister_renderer
 
+RUN_IMAGES = 16
+"""How many images one draw call can read: OpenGL 3.3's guaranteed minimum."""
+
 _VERTEX_SHADER = """
 #version 330 core
 in vec2 in_corner;
 in vec4 in_geom;     // x, y, half_width, half_height
-in vec4 in_params;   // kind, rotation, outline_width, reserved
+in vec4 in_params;   // kind, rotation, outline_width, reserved (images: see drawlist.py)
 in vec4 in_fill;
 in vec4 in_outline;
 
@@ -41,7 +46,7 @@ uniform vec2 u_target_size;  // logical pixels: shapes are positioned in these
 
 out vec2 v_local;
 flat out vec2 v_half;
-flat out vec2 v_kind_outline;
+flat out vec3 v_kind_outline;
 flat out vec4 v_fill;
 flat out vec4 v_outline;
 
@@ -67,7 +72,7 @@ void main() {
     gl_Position = vec4(ndc, 0.0, 1.0);
     v_local = local;
     v_half = in_geom.zw;
-    v_kind_outline = in_params.xz;
+    v_kind_outline = in_params.xzw;
     v_fill = in_fill;
     v_outline = in_outline;
 }
@@ -77,7 +82,7 @@ _FRAGMENT_SHADER = """
 #version 330 core
 in vec2 v_local;
 flat in vec2 v_half;
-flat in vec2 v_kind_outline;
+flat in vec3 v_kind_outline;
 flat in vec4 v_fill;
 flat in vec4 v_outline;
 
@@ -101,18 +106,18 @@ void main() {
 }
 """
 
-# Shapes exactly as above, plus images (kind 2), which read the one bound texture.
-_UNIFIED_FRAGMENT_SHADER = """
+# Shapes exactly as above, plus images (kind 2). SAMPLING declares the textures and
+# `vec4 image_color(vec2 texel)`, for one image or for several.
+_UNIFIED_FRAGMENT_TEMPLATE = """
 #version 330 core
 in vec2 v_local;
 flat in vec2 v_half;
-flat in vec2 v_kind_outline;  // images: kind, smooth
-flat in vec4 v_fill;          // images: tint
+flat in vec3 v_kind_outline;  // images: kind, smooth + 2 * flash, flash color
+flat in vec4 v_fill;          // images: tint times brightness
 flat in vec4 v_outline;       // images: source rectangle in texels (left, top, right, bottom)
 
 uniform float u_scale;
-uniform sampler2D u_texture;  // premultiplied RGBA
-
+SAMPLING
 out vec4 frag_color;
 
 float box_distance(vec2 p, vec2 half_size) {
@@ -126,7 +131,8 @@ void main() {
         vec2 texel = mix(v_outline.xy, v_outline.zw, v_local / (2.0 * v_half) + 0.5);
         vec2 lo = min(v_outline.xy, v_outline.zw);
         vec2 hi = max(v_outline.xy, v_outline.zw);
-        if (v_kind_outline.y > 0.5) {
+        int sampling = int(v_kind_outline.y + 0.5);
+        if ((sampling & 1) == 1) {
             // Linear filtering never reaches within half a texel of the source's edge,
             // so neighbouring images in an atlas cannot bleed in.
             vec2 mid = 0.5 * (lo + hi);
@@ -135,8 +141,12 @@ void main() {
             vec2 first = floor(lo);
             texel = clamp(floor(texel), first, max(ceil(hi) - 1.0, first)) + 0.5;  // its center
         }
-        vec4 color = texture(u_texture, texel / vec2(textureSize(u_texture, 0)));
-        frag_color = color * vec4(v_fill.rgb * v_fill.a, v_fill.a) * coverage;
+        vec4 color = image_color(texel);  // premultiplied
+        color.rgb = min(color.rgb * v_fill.rgb, color.a);  // premultiplied: alpha is white
+        int packed = int(v_kind_outline.z);  // exact: adding 0.5 would round up near 2^24
+        vec3 flash = vec3(packed >> 16, (packed >> 8) & 255, packed & 255) / 255.0;
+        color.rgb = mix(color.rgb, flash * color.a, float(sampling >> 1) / 255.0);
+        frag_color = color * v_fill.a * coverage;
         return;
     }
     float d = v_kind_outline.x < 0.5 ? length(v_local) - v_half.x
@@ -148,6 +158,36 @@ void main() {
     frag_color = fill * inner + line * (shape - inner);
 }
 """
+
+_ONE_IMAGE = """uniform sampler2D u_texture;  // premultiplied RGBA
+vec4 image_color(vec2 texel) {
+    return texture(u_texture, texel / vec2(textureSize(u_texture, 0)));
+}
+"""
+
+
+def _several_images() -> str:
+    """GLSL 330 can only pick a sampler by a constant, so every slot gets its own case.
+
+    ``textureLod`` because implicit derivatives are undefined inside such branches.
+    """
+    cases = "".join(
+        f"        case {k}: return textureLod(u_textures[{k}], "
+        f"texel / vec2(textureSize(u_textures[{k}], 0)), 0.0);\n"
+        for k in range(RUN_IMAGES)
+    )
+    return (
+        f"flat in int v_slot;\nuniform sampler2D u_textures[{RUN_IMAGES}];\n"
+        f"vec4 image_color(vec2 texel) {{\n    switch (v_slot) {{\n{cases}    }}\n"
+        "    return vec4(0.0);\n}\n"
+    )
+
+
+_UNIFIED_FRAGMENT_SHADER = _UNIFIED_FRAGMENT_TEMPLATE.replace("SAMPLING", _ONE_IMAGE)
+_MIXED_FRAGMENT_SHADER = _UNIFIED_FRAGMENT_TEMPLATE.replace("SAMPLING", _several_images())
+_MIXED_VERTEX_SHADER = _VERTEX_SHADER.replace(
+    "void main() {", "in int in_slot;  // which texture\nflat out int v_slot;\n\nvoid main() {"
+).replace("    v_local = local;", "    v_slot = in_slot;\n    v_local = local;")
 
 _POLYGON_VERTEX_SHADER = f"""
 #version 330 core
@@ -242,6 +282,7 @@ void main() {{
 }}
 """
 
+_SLOT_BYTES = [bytes([slot]) for slot in range(RUN_IMAGES)]
 _INSTANCE_ATTRIBUTES = ("in_geom", "in_params", "in_fill", "in_outline")
 
 # What the renderer needs beyond OpenGL 3.3's guarantees, if anything: (limit, minimum).
@@ -312,6 +353,9 @@ class OpenGLBackend:
         self._target: Any = None
         self._program: Any = None
         self._unified: Any = None
+        self._mixed: Any = None
+        self._slots: Any = None
+        self._blank: Any = None
         self._polygon: Any = None
         self._quad: Any = None
         self._capacity = 0
@@ -321,6 +365,7 @@ class OpenGLBackend:
         self._locations: dict[str, tuple[int, ...]] = {}
         self._vertices: Any = None
         self._textures: dict[int, Any] = {}
+        self._versions: dict[int, int] = {}  # which pixels each texture holds
         self._release_token, self._release_queue = register_renderer()
         weakref.finalize(self, unregister_renderer, self._release_token)
         try:
@@ -346,13 +391,18 @@ class OpenGLBackend:
             self._unified = ctx.program(
                 vertex_shader=_VERTEX_SHADER, fragment_shader=_UNIFIED_FRAGMENT_SHADER
             )
+            self._mixed = ctx.program(
+                vertex_shader=_MIXED_VERTEX_SHADER, fragment_shader=_MIXED_FRAGMENT_SHADER
+            )
             self._polygon = _polygon_program(ctx)
-            for program in (self._program, self._unified, self._polygon):
+            for program in (self._program, self._unified, self._mixed, self._polygon):
                 program["u_target_size"].value = (float(width), float(height))
                 program["u_scale"].value = self._scale
             self._unified["u_texture"].value = 0
+            self._mixed["u_textures"].value = tuple(range(RUN_IMAGES))
             self._quad = ctx.buffer(array("f", (-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0)))
             self._vertices = ctx.buffer(reserve=UNIFORM_BLOCK_BYTES, dynamic=True)
+            self._blank = ctx.texture((1, 1), 4, data=bytes(4))
             self._ensure_capacity(1024)
 
             ctx.enable(moderngl.BLEND)
@@ -428,9 +478,12 @@ class OpenGLBackend:
             *self._run_vaos.values(),
             self._vao,
             self._instances,
+            self._slots,
+            self._blank,
             self._vertices,
             self._quad,
             self._polygon,
+            self._mixed,
             self._unified,
             self._program,
         ]
@@ -450,45 +503,47 @@ class OpenGLBackend:
         if self._vao is not None:
             self._vao.release()
             self._instances.release()
+            self._slots.release()
         for vao in self._run_vaos.values():
             vao.release()
         self._run_vaos.clear()
         self._instances = self._ctx.buffer(reserve=capacity * SHAPE_BYTES, dynamic=True)
+        self._slots = self._ctx.buffer(reserve=capacity, dynamic=True)
         self._vao = self._vertex_array(self._program)
         self._capacity = capacity
 
     def _vertex_array(self, program: Any) -> Any:
-        return self._ctx.vertex_array(
-            program,
-            [
-                (self._quad, "2f", "in_corner"),
-                (self._instances, "4f 4f 4f 4f/i", *_INSTANCE_ATTRIBUTES),
-            ],
-        )
+        content = [
+            (self._quad, "2f", "in_corner"),
+            (self._instances, "4f 4f 4f 4f/i", *_INSTANCE_ATTRIBUTES),
+        ]
+        if program is self._mixed:
+            content.append((self._slots, "1u1/i", "in_slot"))
+        return self._ctx.vertex_array(program, content)
 
     # Frames with images or polygons ----------------------------------------------------
 
     def _render_runs(self, draw_list: DrawList) -> None:
-        """Draw the records in order, one draw call per run that shares a program, image
-        and polygon batch."""
-        images = draw_list.images
-        quads = "unified" if images else "shape"
+        """Draw the records in order, one draw call per run that shares a program, a set
+        of images and a polygon batch."""
+        groups = self._group_images(draw_list) if draw_list.images else []
         if draw_list.polygon_runs:
             self._upload_vertices(draw_list)
-        current = 0  # index into images of the image in effect
-        bound: ImageData | None = None
+        quads = "shape"
+        current = -1  # index into groups of the images in effect
         position = 0
         for start, end, batch in (*draw_list.polygon_runs, (draw_list.count, 0, -1)):
             while position < start:
                 stop = start
-                if images:
-                    while current + 1 < len(images) and images[current + 1][0] <= position:
-                        current += 1
-                    if current + 1 < len(images):
-                        stop = min(stop, images[current + 1][0])
-                    if images[current][1] is not bound:
-                        bound = images[current][1]
-                        self._texture(bound).use(0)
+                if groups:
+                    wanted = max(current, 0)
+                    while wanted + 1 < len(groups) and groups[wanted + 1][0] <= position:
+                        wanted += 1
+                    if wanted + 1 < len(groups):
+                        stop = min(stop, groups[wanted + 1][0])
+                    if wanted != current:
+                        current = wanted
+                        quads = self._use_images(groups[current][1])
                 self._draw_run(quads, position, stop)
                 position = stop
             if batch >= 0:
@@ -498,10 +553,55 @@ class OpenGLBackend:
                 self._draw_run("polygon", start, end)
                 position = end
 
+    def _group_images(self, draw_list: DrawList) -> list[tuple[int, list[ImageData]]]:
+        """``(first record, images)`` for each stretch of records that needs at most
+        `RUN_IMAGES` images. Uploads which of them every record reads."""
+        images = draw_list.images
+        slots: dict[int, int] = {}
+        members: list[ImageData] = []
+        groups = [(0, members)]
+        parts: list[bytes] = []
+        position = slot = 0
+        for first, image in images:
+            if first > position:
+                parts.append(_SLOT_BYTES[slot] * (first - position))
+                position = first
+            known = slots.get(image.id)
+            if known is None:
+                if len(members) == RUN_IMAGES:
+                    slots.clear()
+                    members = []
+                    groups.append((first, members))
+                known = slots[image.id] = len(members)
+                members.append(image)
+            slot = known
+        if len(groups) > 1 or len(members) > 1:
+            parts.append(_SLOT_BYTES[slot] * (draw_list.count - position))
+            self._slots.write(b"".join(parts))
+        return groups
+
+    def _use_images(self, images: list[ImageData]) -> str:
+        """Bind the images and name the program that reads them."""
+        # Creating or changing a texture disturbs what is bound, so that comes first.
+        textures = [self._texture(image) for image in images]
+        if len(textures) == 1:
+            textures[0].use(0)
+            return "unified"
+        # macOS prints a warning when a slot holds no texture, even one that is never read.
+        textures += [self._blank] * (RUN_IMAGES - len(textures))
+        for slot, texture in enumerate(textures):
+            texture.use(slot)
+        return "mixed"
+
     def _draw_run(self, name: str, first: int, end: int) -> None:
         vao = self._run_vaos.get(name)
         if vao is None:
-            program = {"shape": self._program, "unified": self._unified, "polygon": self._polygon}
+            program = {
+                "shape": self._program,
+                "unified": self._unified,
+                "mixed": self._mixed,
+                "polygon": self._polygon,
+            }
             vao = self._run_vaos[name] = self._vertex_array(program[name])
             self._locations[name] = tuple(
                 program[name][attribute].location for attribute in _INSTANCE_ATTRIBUTES
@@ -510,6 +610,11 @@ class OpenGLBackend:
         for k, location in enumerate(self._locations[name]):
             vao.bind(
                 location, "f", self._instances, "4f", offset=base + 16 * k, stride=SHAPE_BYTES,
+                divisor=1,
+            )  # fmt: skip
+        if name == "mixed":
+            vao.bind(
+                self._mixed["in_slot"].location, "i", self._slots, "1u1", offset=first, stride=1,
                 divisor=1,
             )  # fmt: skip
         vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=end - first)
@@ -535,11 +640,16 @@ class OpenGLBackend:
             texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
             texture.repeat_x = texture.repeat_y = False
             self._textures[image.id] = texture
+            self._versions[image.id] = image.version
+        elif self._versions[image.id] != image.version:
+            texture.write(image.pixels)
+            self._versions[image.id] = image.version
         return texture
 
     def _release_textures(self, image_ids: list[int]) -> None:
         for image_id in image_ids:
             texture = self._textures.pop(image_id, None)
+            self._versions.pop(image_id, None)
             if texture is not None:
                 texture.release()
 

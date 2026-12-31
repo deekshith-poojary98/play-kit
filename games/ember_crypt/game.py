@@ -15,13 +15,13 @@ from data import WEAPONS
 from hud import BONE, CYAN, GOLD, GRAY, RED, draw_bar, draw_map, draw_messages, letters, panel, text
 from levels import LEVELS, load_level
 from sim import STEP, Inputs, Player, Sim
+from sounds import Ears, sounds
 from storage import DEFAULT_FILE, load_reached, save_reached
 from view import HEIGHT, WIDTH, View, atlas
 
 import play_kit as pk
 
-MOST_STEPS = 5  # after a long pause the game slows down and does not rush to catch up
-MOUSE_TURN = math.tau / WIDTH  # one trip across the window is one full turn
+MOUSE_TURN = 0.0032  # radians for each pixel the mouse moves
 MIDDLE = WIDTH / 2
 
 
@@ -37,14 +37,13 @@ class Game:
         self.state_time = 0.0
         self.show_map = False
         self.total_time = 0.0
-        self._mouse_x: float | None = None
-        self._owed = 0.0
-        self._held = Inputs()
         self._kit: Player | None = None  # what the player brought into this level
         atlas()
         letters()
+        sounds()
+        self.ears = Ears(app)
         self._enter(0, None)
-        self.state = "title"
+        self._go("title")
 
     def _enter(self, number: int, kit: Player | None) -> None:
         self.number = number
@@ -52,7 +51,6 @@ class Game:
         self.sim = Sim(load_level(number), copy.deepcopy(kit))
         self.view = View(self.sim)
         self.show_map = False
-        self._mouse_x = None
         self._go("playing")
 
     def begin(self, number: int) -> None:
@@ -69,7 +67,7 @@ class Game:
 
     def _go(self, state: str) -> None:
         self.state, self.state_time = state, 0.0
-        self._owed = 0.0
+        self.app.mouse.locked = state == "playing"
 
     # Update --------------------------------------------------------------------------------
 
@@ -77,26 +75,24 @@ class Game:
         keys = self.app.keyboard
         self.clock += frame.dt
         self.state_time += frame.dt
+        if keys.was_pressed("n"):
+            self.ears.deaf = not self.ears.deaf
         confirm = keys.was_pressed("enter") or self.app.mouse.was_pressed("left")
         if self.state == "title":
             self._update_title()
         elif self.state == "playing":
             if keys.was_pressed("escape", "p"):
                 self._go("paused")
-                return
-            if keys.was_pressed("m"):
+            elif keys.was_pressed("m"):
                 self.show_map = not self.show_map
-            self._play(frame.dt)
         elif self.state == "paused":
             if keys.was_pressed("escape", "p", "enter"):
-                self._mouse_x = None
                 self._go("playing")
             elif keys.was_pressed("r"):
                 self._enter(self.number, self._kit)
             elif keys.was_pressed("q"):
                 self._to_title()
         elif self.state == "dead":
-            self._animate(frame.dt)
             if self.state_time > 1.0 and (confirm or keys.was_pressed("r")):
                 self._enter(self.number, self._kit)
             elif keys.was_pressed("escape"):
@@ -124,29 +120,19 @@ class Game:
             step = int(keys.was_pressed("right", "d")) - int(keys.was_pressed("left", "a"))
             self.pointed = max(0, min(self.reached, self.pointed + step))
 
-    def _steps(self, dt: float) -> int:
-        """How many fixed steps this frame is worth."""
-        if abs(dt - STEP) < 0.002:
-            return 1  # a 60 Hz screen: ignore tiny timing noise, which would cause stutter
-        self._owed += dt
-        steps = min(MOST_STEPS, int(self._owed / STEP + 1e-6))
-        self._owed = max(0.0, min(self._owed - steps * STEP, STEP))
-        return steps
-
-    def _play(self, dt: float) -> None:
-        now, held = self._read(dt), self._held
-        # Presses and mouse movement must reach the rules even when this frame has no step.
-        now.use, now.weapon = now.use or held.use, now.weapon or held.weapon
-        now.look += held.look
-        now.fire = now.fire or held.fire
-        steps = self._steps(dt)
-        for i in range(steps):
-            if i:
-                now.use, now.weapon, now.look = False, "", 0.0
-            self.sim.update(now)
+    def step(self) -> None:
+        """Runs at a constant rate, so the rules are the same on every screen."""
+        if self.state == "playing":
+            self._play()
+        elif self.state == "dead":
+            self.sim.update(Inputs())
+            self.ears.hear(self.sim)
             self.view.update()
-        waiting = Inputs(use=now.use, weapon=now.weapon, look=now.look, fire=now.fire)
-        self._held = Inputs() if steps else waiting
+
+    def _play(self) -> None:
+        self.sim.update(self._read())
+        self.ears.hear(self.sim)
+        self.view.update()
         if self.sim.state == "dead":
             self._go("dead")
         elif self.sim.state == "won":
@@ -157,12 +143,7 @@ class Game:
                 save_reached(self.saved, self.reached)
             self._go("finished" if last else "cleared")
 
-    def _animate(self, dt: float) -> None:
-        for _ in range(self._steps(dt)):
-            self.sim.update(Inputs())
-            self.view.update()
-
-    def _read(self, dt: float) -> Inputs:
+    def _read(self) -> Inputs:
         keys, mouse = self.app.keyboard, self.app.mouse
         turn = float(keys.is_down("right")) - float(keys.is_down("left"))
         chosen = next((n for i, n in enumerate(WEAPONS) if keys.was_pressed(str(i + 1))), "")
@@ -170,22 +151,11 @@ class Game:
             forward=float(keys.is_down("w", "up")) - float(keys.is_down("s", "down")),
             side=float(keys.is_down("d")) - float(keys.is_down("a")),
             turn=turn,
-            look=self._look(),
+            look=mouse.dx * MOUSE_TURN,
             fire=keys.is_down("space") or mouse.is_down("left"),
             use=keys.was_pressed("e", "enter"),
             weapon=chosen,
         )
-
-    def _look(self) -> float:
-        """The view turns only as far as the pointer moves.
-
-        Play-Kit cannot lock the pointer, so it can run out of room at the side of the window.
-        Holding the right button moves the pointer back without turning.
-        """
-        x = self.app.mouse.x
-        moved = 0.0 if self._mouse_x is None else x - self._mouse_x
-        self._mouse_x = x
-        return 0.0 if self.app.mouse.is_down("right") else moved * MOUSE_TURN
 
     # Drawing -------------------------------------------------------------------------------
 
@@ -204,7 +174,8 @@ class Game:
                 name = self.sim.level.name
                 text(canvas, name, MIDDLE, 190, size=6, color=GOLD, align="center", opacity=fade)
         elif self.state == "paused":
-            lines = ["Enter to go on", "R to start this level again", "Q for the title"]
+            sound = "N for sound" if self.ears.deaf else "N for silence"
+            lines = ["Enter to go on", "R to start this level again", sound, "Q for the title"]
             self._window(canvas, "Paused", CYAN, lines)
         elif self.state == "dead" and self.state_time > 0.5:
             self._window(
@@ -263,8 +234,12 @@ def build(saved: Path | None = None) -> tuple[pk.Application, Game]:
 
     Without ``saved`` the open levels are forgotten at the end of the session.
     """
-    app = pk.create_app(WIDTH, HEIGHT, "Ember Crypt")
+    app = pk.create_app(WIDTH, HEIGHT, "Ember Crypt", fixed_rate=round(1 / STEP))
     game = Game(app, saved)
+
+    @app.on_fixed_update
+    def step() -> None:
+        game.step()
 
     @app.on_update
     def update(frame: pk.Frame) -> None:

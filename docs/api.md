@@ -7,10 +7,12 @@ Import the package as `play_kit`, usually `import play_kit as pk`.
 
 ## Application
 
-`pk.create_app(width=800, height=600, title="Play-Kit", *, background="#111318", fps=60, backend="auto", vsync=True)`
+`pk.create_app(width=800, height=600, title="Play-Kit", *, background="#111318", fps=60, backend="auto", vsync=True, fixed_rate=60)`
 
 Returns an `Application`. `background` is any [color](#colors). `backend` is
 `"auto"`, `"gpu"`, or `"cpu"`. `fps=None` means no frame-rate cap.
+`fixed_rate` is how many times a second `on_fixed_update` functions run, from 1 to
+1000.
 
 | Member | Meaning |
 |---|---|
@@ -18,10 +20,14 @@ Returns an `Application`. `background` is any [color](#colors). `backend` is
 | `app.stop()` | Ask the loop to finish the current frame and shut down |
 | `app.add(obj)` | Keep a visual on screen and return it |
 | `app.remove(obj)` | Stop drawing a visual |
+| `app.camera` | Which part of the world is on screen. See [Camera](#camera-and-groups) |
+| `app.music` | The [music](#sound-and-music) player |
+| `app.sound_volume` | How loud all sounds are, from 0 to 1 |
 | `app.scene` | The current `Scene`. Assign a new scene to switch |
 | `app.draw(obj, ...)` | Draw existing objects for this frame |
 | `app.width`, `app.height` | Window size in logical pixels |
 | `app.keyboard`, `app.mouse` | Current input |
+| `app.fixed_progress` | How far time has moved from the last fixed update toward the next, from 0 to 1 |
 | `app.backend` | Which renderer is drawing, and why |
 | `app.display` | Actual size, pixel scale, vsync, and refresh rate after start |
 
@@ -30,12 +36,17 @@ Hooks are decorators. The callback argument is optional:
 | Hook | Called |
 |---|---|
 | `@app.on_start` | Once, after the window opens |
+| `@app.on_fixed_update` | `fixed_rate` times a second, before `on_update`. Receives a `Frame` whose `dt` never changes |
 | `@app.on_update` | Every frame, before drawing. Receives a `Frame` |
 | `@app.on_draw` | Every frame. Receives a `Canvas` |
 | `@app.on_stop` | Once, during shutdown |
 
 `Frame` has `dt` (seconds since the previous frame), `time` (seconds since
 start), and `number` (frame count from 0).
+
+One frame may run the fixed updates several times, or not at all. A key press, a
+button press, or a mouse movement reaches exactly one of them. Below ten frames a
+second, fixed updates run slower than real time.
 
 One window per process. Starting a second window raises `pk.LifecycleError`.
 
@@ -48,21 +59,26 @@ and returns the object it drew.
 |---|---|
 | `canvas.background(color)` | Set this frame's background |
 | `canvas.circle(x, y, radius=20, *, fill="white", outline=None, outline_width=2, opacity=1)` | Circle centered on `(x, y)` |
-| `canvas.rectangle(x, y, width=40, height=40, *, fill="white", outline=None, outline_width=2, rotation=0, opacity=1)` | Rectangle centered on `(x, y)` |
-| `canvas.image(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1)` | Image or path, centered on `(x, y)` |
-| `canvas.text(text, x=0, y=0, *, size=24, color="white", align="center", rotation=0, opacity=1)` | Text centered on `(x, y)` |
+| `canvas.rectangle(x, y, width=40, height=40, *, fill="white", outline=None, outline_width=2, rotation=0, opacity=1, anchor="center")` | Rectangle at `(x, y)` |
+| `canvas.line(x1, y1, x2, y2, *, thickness=2, color="white", opacity=1)` | Straight line between two points |
+| `canvas.image(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", brightness=1, flash=0, flash_color="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1, anchor="center")` | Image or path at `(x, y)` |
+| `canvas.text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", rotation=0, opacity=1, anchor="center")` | Text at `(x, y)` |
 | `canvas.draw(*objects)` | Draw existing visuals once |
+| `with canvas.layer(layer=None, *, scroll=None):` | Put the drawings in the block between objects, or keep them on screen with `scroll=0` |
 
-`x, y` is always the center. Coordinates are pixels from the top-left, and `y`
-grows downward.
+`x, y` is the center. Coordinates are pixels from the top-left, and `y` grows downward.
+With `anchor`, it is another point of the drawing: `"top_left"`, `"top"`, `"top_right"`,
+`"left"`, `"right"`, `"bottom_left"`, `"bottom"`, or `"bottom_right"`.
 
-## Shapes and sprites
+## Shapes, lines, and sprites
 
 `pk.Circle(x, y, radius=20, *, fill="white", outline=None, outline_width=2, opacity=1, visible=True, layer=0)`
 
 `pk.Rectangle(x, y, width=40, height=40, *, fill="white", outline=None, outline_width=2, rotation=0, opacity=1, visible=True, layer=0)`
 
-`pk.Sprite(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1, visible=True, layer=0)`
+`pk.Line(x1, y1, x2, y2, *, thickness=2, color="white", rotation=0, opacity=1, visible=True, layer=0)`
+
+`pk.Sprite(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", brightness=1, flash=0, flash_color="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1, visible=True, layer=0)`
 
 Every visual has `x`, `y`, `position`, `move(dx, dy)`, `rotation` (degrees,
 clockwise), `opacity`, `visible`, `layer`, and edges `left`, `right`, `top`,
@@ -71,14 +87,46 @@ a point is inside the object. Rectangles and sprites include rotation.
 
 `fill=None` draws only the outline. Outlines are drawn inside the edge.
 
+A line's `x` and `y` are its middle, so it moves like everything else. `start` and
+`end` are its two points. Setting one leaves the other in place. `length` is the
+distance between them. The ends are flat.
+
 Sprite sizing is described in [Images and sprites](images-and-sprites.md).
+
+## Camera and groups
+
+| Member of `app.camera` | Meaning |
+|---|---|
+| `x`, `y`, `position` | The world position in the middle of the window |
+| `move(dx, dy)` | Shift the view |
+| `zoom` | From 0.01 to 100. 2 is twice as large |
+| `bounds` | `(left, top, right, bottom)` that the view stays inside, or `None` |
+| `follow(target, *, smoothing=0)` | Keep an object in the middle. `None` stops |
+| `shake(size=10, seconds=0.3)` | Shake the picture |
+| `to_world(x, y)`, `to_screen(x, y)` | Convert between the window and the world |
+| `left`, `right`, `top`, `bottom`, `width`, `height` | The visible part of the world. Read only |
+| `reset()` | Back to the start |
+
+`pk.Group(*objects, x=0, y=0, scale=1, scroll=1, rotation=0, opacity=1, visible=True, layer=0)`
+
+A group moves, turns, scales, fades, and hides its objects as one. Their positions are
+relative to it. `scroll` is how much the camera matters: 0 stays on screen. `add`,
+`remove`, `clear`, `len`, `in`, and looping work as they do for a scene. Details are in
+[Camera, groups, and layers](camera-and-groups.md).
 
 ## Text
 
-`pk.Text(text, x=0, y=0, *, size=24, color="white", align="center", rotation=0, opacity=1, visible=True, layer=0)`
+`pk.Text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", rotation=0, opacity=1, visible=True, layer=0)`
 
-`text` can be changed later. `size` is the font size in pixels. `align` is
+`text` and `font` can be changed later. `size` is the font size in pixels. `align` is
 `"left"`, `"center"`, or `"right"`. Details are in [Text](text.md).
+
+| Call | Meaning |
+|---|---|
+| `pk.load_font(path, *, smooth=True)` | Load a TrueType or OpenType file |
+| `pk.Font.from_image(image, characters, width, height, *, spacing=1, smooth=False)` | Letters from a picture, in cells of one size |
+
+`font` is a `pk.Font`, a path, or `None` for the default font.
 
 ## Images
 
@@ -88,10 +136,29 @@ Sprite sizing is described in [Images and sprites](images-and-sprites.md).
 | `pk.Image.from_bytes(pixels, width, height, *, premultiplied=False)` | Image from RGBA bytes. The input is copied |
 | `image.width`, `image.height`, `image.size` | Pixel size |
 | `image.region(x, y, width, height)` | Shared view of a rectangle |
+| `image.update(pixels, *, premultiplied=False)` | Replace the pixels. Images shared by `load_image` refuse it |
 | `image.unload()` | Drop renderer copies. The image stays usable |
 
 `pk.Image()` raises `TypeError`. Create images with `load_image` or
 `Image.from_bytes`.
+
+## Sound and music
+
+| Call | Meaning |
+|---|---|
+| `pk.load_sound(path)` | Load a WAV, OGG, or MP3 file as a `Sound` |
+| `pk.Sound.from_samples(samples, *, rate=44100)` | A sound from numbers between -1 and 1 |
+| `sound.play(*, volume=1, pan=0, loop=False, fade_in=0)` | Play it, and return a `Playback` |
+| `sound.stop(*, fade_out=0)` | Stop every playback of this sound |
+| `sound.seconds` | Its length |
+| `playback.volume`, `playback.pan`, `playback.paused` | Change a sound while it plays |
+| `playback.playing`, `playback.stop(*, fade_out=0)` | Whether it still plays, and how to end it |
+| `app.music.play(path, *, loop=True, fade_in=0)` | Play a music file instead of the current one |
+| `app.music.stop(*, fade_out=0)` | End the music |
+| `app.music.volume`, `app.music.paused`, `app.music.playing` | Control the music |
+
+Sounds can only be played while the application runs; otherwise `play` raises
+`LifecycleError`. Details are in [Sound and music](sound.md).
 
 A missing file raises `pk.ResourceError`, which is also a `FileNotFoundError`.
 
@@ -107,6 +174,32 @@ Key names include `"a"` to `"z"`, `"0"` to `"9"`, `"space"`, `"enter"`,
 
 `app.mouse.x`, `app.mouse.y`, and `app.mouse.position` are in logical pixels.
 Mouse buttons are `"left"`, `"middle"`, and `"right"`.
+
+| Member | Meaning |
+|---|---|
+| `app.mouse.dx`, `app.mouse.dy` | Movement since the last frame |
+| `app.mouse.locked` | `True` hides the pointer and holds it in the window. `x` and `y` stand still, and `dx` and `dy` have no limit |
+| `app.mouse.visible` | `False` hides the pointer but lets it move freely |
+
+Both can be set before the app starts, and at any time while it runs.
+
+### Clickable areas
+
+`pk.ClickArea(x, y, width, height, *, rotation=0, visible=True, layer=0)`
+
+An invisible object that notices the mouse. It gets the mouse only while it is on screen and
+no other area is on top of it. An area inside a hidden or fully transparent group is not on
+screen.
+
+| Member | Meaning |
+|---|---|
+| `hovered` | The pointer is over the area |
+| `was_pressed(button="left")` | The button went down on the area in this frame |
+| `is_down(button="left")` | A button that went down on the area is still held, wherever the pointer is |
+| `was_clicked(button="left")` | In this frame the button came up on the area where it went down |
+
+A click counts where the area was in the last picture, which is what the player saw. A locked
+mouse points at nothing.
 
 ## Colors
 
@@ -149,4 +242,8 @@ result = run_headless(app, frames=60, backend="cpu", events={0: [key_down("right
 print(round(ball.x), result.pixel(280, 300))
 ```
 
-`run_headless` runs the app for a fixed number of frames with no window.
+`run_headless(app, *, frames, dt=1/60, backend="cpu", events=None, pixel_scale=1, draw=True)`
+
+It runs the app for a fixed number of frames with no window. `draw=False` paints nothing and
+skips `on_draw` functions, which is much faster. The result then has no pixels. While the
+mouse is locked, send `mouse_move_by(dx, dy)` instead of `mouse_move(x, y)`.

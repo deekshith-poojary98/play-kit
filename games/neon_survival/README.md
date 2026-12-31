@@ -12,6 +12,9 @@ From the Play-Kit repository root, with the project virtual environment active:
 python games/neon_survival/game.py
 ```
 
+The game needs the Play-Kit in this repository, which is newer than the one on PyPI:
+`pip install -e .`
+
 The window is 1280×720. The world is nine screens in size and scrolls with you. Close it or press Esc to quit.
 
 ## Controls

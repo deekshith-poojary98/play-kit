@@ -7,7 +7,16 @@ import time
 import pytest
 from actors import CHASER_HEALTH, PLAYER_IMMUNITY, PLAYER_MAX_HEALTH, RUNNER_SCORE
 from collide import circles_overlap
-from game import DASH_SLASH_DAMAGE, LEASH, Slash, build, runner_chance, spawn_interval, speed_scale
+from game import (
+    DASH_SLASH_DAMAGE,
+    LEASH,
+    Slash,
+    Telegraph,
+    build,
+    runner_chance,
+    spawn_interval,
+    speed_scale,
+)
 from world import VIEW_HEIGHT, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH
 
 from play_kit.testing import key_down, key_up, mouse_down, mouse_move, mouse_up, run_headless
@@ -41,7 +50,7 @@ def test_chaser_and_runner_move_toward_the_player() -> None:
     start_runner = (runner.body.x - game.player.body.x) ** 2 + (
         runner.body.y - game.player.body.y
     ) ** 2
-    run_headless(app, frames=30)
+    run_headless(app, frames=30, draw=False)
     end_chaser = (chaser.body.x - game.player.body.x) ** 2 + (
         chaser.body.y - game.player.body.y
     ) ** 2
@@ -56,7 +65,7 @@ def test_runner_closes_distance_faster_than_chaser() -> None:
     app, game = playing()
     chaser = game.spawn_enemy("chaser", CENTER_X - 560, CENTER_Y)
     runner = game.spawn_enemy("runner", CENTER_X - 560, CENTER_Y)
-    run_headless(app, frames=20)
+    run_headless(app, frames=20, draw=False)
     assert runner.body.x > chaser.body.x
 
 
@@ -68,9 +77,9 @@ def test_spawning_and_difficulty_progress_over_time() -> None:
     app, game = build()
     game.start_run()
     game.rng.seed(1)
-    run_headless(app, frames=90)
+    run_headless(app, frames=90, draw=False)
     early = len(game.enemies)
-    run_headless(app, frames=180)
+    run_headless(app, frames=180, draw=False)
     assert early >= 1
     assert len(game.enemies) >= early
     assert all(enemy.kind in {"chaser", "runner"} for enemy in game.enemies)
@@ -106,7 +115,7 @@ def test_projectiles_are_removed_when_they_leave_the_arena() -> None:
         },
     )
     assert len(game.projectiles) == 1
-    run_headless(app, frames=90)
+    run_headless(app, frames=90, draw=False)
     assert game.projectiles == []
 
 
@@ -138,11 +147,11 @@ def test_player_health_and_damage_immunity() -> None:
     hurt = game.player.health
     assert hurt < PLAYER_MAX_HEALTH
     assert game.player.immunity == pytest.approx(PLAYER_IMMUNITY, abs=0.05)
-    run_headless(app, frames=10)
+    run_headless(app, frames=10, draw=False)
     assert game.player.health == hurt
     enemy.body.x = game.player.body.x
     enemy.body.y = game.player.body.y
-    run_headless(app, frames=70)
+    run_headless(app, frames=70, draw=False)
     assert game.player.health < hurt
 
 
@@ -153,11 +162,11 @@ def test_score_updates_when_an_enemy_dies() -> None:
         0: [mouse_move(MIDDLE_X + 360, MIDDLE_Y), key_down("space")],
         1: [key_up("space")],
     }
-    run_headless(app, frames=12, events=shot)
+    run_headless(app, frames=12, events=shot, draw=False)
     assert game.enemies[0].health == CHASER_HEALTH - 1
     assert game.score == 0
-    run_headless(app, frames=12, events=shot)
-    run_headless(app, frames=12, events=shot)
+    run_headless(app, frames=12, events=shot, draw=False)
+    run_headless(app, frames=12, events=shot, draw=False)
     assert game.enemies == []
     assert game.score == 10
     assert game.hud.score.text == "Score: 10"
@@ -234,12 +243,12 @@ def test_mouse_can_start_and_shoot() -> None:
 def test_dash_moves_farther_than_walking() -> None:
     app, game = playing()
     start = game.player.body.x
-    run_headless(app, frames=10, events={0: [key_down("right")]})
+    run_headless(app, frames=10, events={0: [key_down("right")]}, draw=False)
     walked = game.player.body.x - start
 
     app, game = playing()
     start = game.player.body.x
-    run_headless(app, frames=10, events={0: [key_down("right"), key_down("shift")]})
+    run_headless(app, frames=10, events={0: [key_down("right"), key_down("shift")]}, draw=False)
     dashed = game.player.body.x - start
     assert dashed > walked + 20
     assert game.player.dash_cooldown > 0
@@ -249,7 +258,7 @@ def test_wave_increases_after_the_arena_is_cleared() -> None:
     app, game = build()
     game.start_run()
     game.rng.seed(2)
-    run_headless(app, frames=120)
+    run_headless(app, frames=120, draw=False)
     assert game.wave == 1
     assert game.enemies or game.telegraphs or game.roster
     for enemy in list(game.enemies):
@@ -257,7 +266,7 @@ def test_wave_increases_after_the_arena_is_cleared() -> None:
         game._kill(enemy)
     game.roster.clear()
     game.telegraphs.clear()
-    run_headless(app, frames=120)
+    run_headless(app, frames=120, draw=False)
     assert game.wave >= 2
 
 
@@ -265,7 +274,7 @@ def test_powerups_spawn_during_a_run() -> None:
     app, game = build()
     game.start_run()
     game.rng.seed(3)
-    run_headless(app, frames=210)
+    run_headless(app, frames=210, draw=False)
     assert game.powerups
     assert game.powerups[0].kind in {"repair", "rapid", "shield"}
     assert game.powerups[0].body in app.scene
@@ -300,7 +309,7 @@ def test_rapid_and_shield_powerups_apply_and_expire() -> None:
         enemy.remove_from(app)
     game.enemies.clear()
 
-    run_headless(app, frames=380)
+    run_headless(app, frames=380, draw=False)
     assert game.player.rapid == 0.0
     assert game.player.shield == 0.0
 
@@ -310,7 +319,7 @@ def test_uncollected_powerups_expire_and_leave_the_scene() -> None:
     before = len(app.scene)
     powerup = game.spawn_powerup("shield", 140, 160)
     assert powerup.body in app.scene
-    run_headless(app, frames=500)
+    run_headless(app, frames=500, draw=False)
     assert game.powerups == []
     assert powerup.body not in app.scene
     assert len(app.scene) == before
@@ -346,6 +355,20 @@ def test_enemies_spawn_near_but_never_on_the_player() -> None:
             sx, sy = game._spawn_point()
             assert 52 <= sx <= WORLD_WIDTH - 52 and 52 <= sy <= WORLD_HEIGHT - 52
             assert 200 < ((sx - x) ** 2 + (sy - y) ** 2) ** 0.5 < 400
+
+
+def test_a_busy_corner_of_the_arena_can_be_drawn() -> None:
+    """The long runs in these tests do not draw. This one draws what they contain."""
+    for right in (0, 1):
+        app, game = playing()
+        x, y = 60 + right * (WORLD_WIDTH - 120), 60 + right * (WORLD_HEIGHT - 120)
+        game.player.body.x, game.player.body.y = x, y
+        inward = 1 - 2 * right
+        game.telegraphs.append(Telegraph("runner", x + 150 * inward, y + 150 * inward))
+        game.spawn_powerup("repair", x + 250 * inward, y + 100 * inward)
+        result = run_headless(app, frames=1)
+        border = result.pixel(right * (VIEW_WIDTH - 1), VIEW_HEIGHT // 2)
+        assert border.r > 200 and border.b < 100
 
 
 def test_many_entities_stay_responsive() -> None:
@@ -389,12 +412,12 @@ def test_ring_burns_enemies_that_stay_inside_it() -> None:
     game.player.shield = 9.0
     inside = game.spawn_enemy("chaser", CENTER_X + 40, CENTER_Y)
     outside = game.spawn_enemy("chaser", CENTER_X + 300, CENTER_Y)
-    run_headless(app, frames=20)
+    run_headless(app, frames=20, draw=False)
     assert inside.health == CHASER_HEALTH
     run_headless(app, frames=8)
     assert inside.health == CHASER_HEALTH - 1
     assert outside.health == CHASER_HEALTH
-    run_headless(app, frames=52)
+    run_headless(app, frames=52, draw=False)
     assert inside not in game.enemies
     assert game.score == 10
 
@@ -402,7 +425,7 @@ def test_ring_burns_enemies_that_stay_inside_it() -> None:
 def test_ring_does_not_stop_a_runner_before_it_reaches_the_player() -> None:
     app, game = playing()
     game.spawn_enemy("runner", CENTER_X + 150, CENTER_Y)
-    run_headless(app, frames=60)
+    run_headless(app, frames=60, draw=False)
     assert game.player.health < PLAYER_MAX_HEALTH
 
 

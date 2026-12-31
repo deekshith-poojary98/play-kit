@@ -13,14 +13,18 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from numbers import Integral, Real
+from operator import attrgetter
+from typing import Any
 
 from .color import Color, ColorLike
 from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList
 
 DEFAULT_FILL = "white"
 DEFAULT_OUTLINE_WIDTH = 2.0
+DEFAULT_THICKNESS = 2.0
 
 _EXACT_INT = 2**53
+_by_layer = attrgetter("_layer")
 
 
 def _number(name: str, value: object) -> float:
@@ -73,6 +77,14 @@ def _size(name: str, value: object) -> float:
     if number < 0:
         raise ValueError(f"{name} can't be negative, got {value!r}.")
     return number
+
+
+def _point(name: str, value: Any) -> tuple[float, float]:
+    try:
+        x, y = value
+    except (TypeError, ValueError):
+        raise TypeError(f"{name} must be an (x, y) pair, got {_shown(value)}.") from None
+    return _number(name, x), _number(name, y)
 
 
 def _optional_color(value: ColorLike | None) -> Color | None:
@@ -439,4 +451,126 @@ class Rectangle(Shape):
         return (
             f"Rectangle(x={self.x:g}, y={self.y:g}, width={self._width:g}, "
             f"height={self._height:g}, {self._style_repr()})"
+        )
+
+
+class Line(Visual):
+    """A straight line between two points, with flat ends.
+
+    Like every object it has a center: moving ``x`` and ``y`` moves the whole line,
+    and ``rotation`` turns it around its middle. ``start`` and ``end`` are the points
+    where the line really ends, with the rotation included.
+    """
+
+    __slots__ = ("_color", "_half_x", "_half_y", "_thickness")
+
+    def __init__(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        *,
+        thickness: float = DEFAULT_THICKNESS,
+        color: ColorLike = "white",
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+        visible: bool = True,
+        layer: int = 0,
+    ) -> None:
+        super().__init__(0.0, 0.0, opacity=opacity, visible=visible, layer=layer)
+        self._place((_number("x1", x1), _number("y1", y1)), (_number("x2", x2), _number("y2", y2)))
+        self.rotation = rotation
+        self.thickness = thickness
+        self.color = color
+
+    def _place(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+        # Halving first keeps the middle of two huge coordinates finite.
+        self._x = start[0] / 2 + end[0] / 2
+        self._y = start[1] / 2 + end[1] / 2
+        self._half_x = end[0] / 2 - start[0] / 2
+        self._half_y = end[1] / 2 - start[1] / 2
+        self._rotation = 0.0
+
+    def _reach(self) -> tuple[float, float]:
+        """From the center to the end, with rotation included."""
+        if not self._rotation:
+            return self._half_x, self._half_y
+        angle = math.radians(self._rotation)
+        c, s = math.cos(angle), math.sin(angle)
+        return self._half_x * c - self._half_y * s, self._half_x * s + self._half_y * c
+
+    @property
+    def start(self) -> tuple[float, float]:
+        """The first end, as ``(x, y)``. Setting it leaves the other end in place."""
+        dx, dy = self._reach()
+        return (self._x - dx, self._y - dy)
+
+    @start.setter
+    def start(self, value: tuple[float, float]) -> None:
+        self._place(_point("start", value), self.end)
+
+    @property
+    def end(self) -> tuple[float, float]:
+        """The second end, as ``(x, y)``. Setting it leaves the other end in place."""
+        dx, dy = self._reach()
+        return (self._x + dx, self._y + dy)
+
+    @end.setter
+    def end(self, value: tuple[float, float]) -> None:
+        self._place(self.start, _point("end", value))
+
+    @property
+    def length(self) -> float:
+        return 2 * math.hypot(self._half_x, self._half_y)
+
+    @property
+    def width(self) -> float:
+        """How far the line reaches from left to right, ignoring rotation. See ``thickness``."""
+        return 2 * abs(self._half_x)
+
+    @property
+    def height(self) -> float:
+        """How far the line reaches from top to bottom, ignoring rotation."""
+        return 2 * abs(self._half_y)
+
+    @property
+    def thickness(self) -> float:
+        return self._thickness
+
+    @thickness.setter
+    def thickness(self, value: float) -> None:
+        self._thickness = _size("thickness", value)
+
+    @property
+    def color(self) -> Color:
+        return self._color
+
+    @color.setter
+    def color(self, value: ColorLike) -> None:
+        self._color = Color.parse(value)
+
+    def contains(self, x: float, y: float) -> bool:
+        """True if the point lies on the line, within its thickness."""
+        half = self.length / 2
+        if not half:
+            return False
+        dx, dy = self._reach()
+        ox, oy = x - self._x, y - self._y
+        along = (ox * dx + oy * dy) / half
+        across = (ox * dy - oy * dx) / half
+        return abs(along) <= half and abs(across) <= self._thickness / 2
+
+    def _emit(self, draw_list: DrawList) -> None:
+        turn = math.degrees(math.atan2(self._half_y, self._half_x)) + self._rotation
+        draw_list.add_shape(
+            KIND_RECTANGLE, self._x, self._y, self.length / 2, self._thickness / 2, turn,
+            self._color, None, 0.0, self._opacity,
+        )  # fmt: skip
+
+    def __repr__(self) -> str:
+        (x1, y1), (x2, y2) = self.start, self.end
+        return (
+            f"Line({x1:g}, {y1:g}, {x2:g}, {y2:g}, thickness={self._thickness:g}, "
+            f"color={self._color.hex!r})"
         )

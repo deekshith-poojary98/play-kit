@@ -12,6 +12,7 @@ from play_kit.events import (
     KeyUp,
     MouseDown,
     MouseMove,
+    MouseMoveBy,
     MouseUp,
 )
 from play_kit.input import KEY_NAMES
@@ -53,6 +54,11 @@ def test_mouse_events_keep_logical_coordinates() -> None:
     assert _translate(event(pygame.MOUSEBUTTONDOWN, button=2, pos=(0, 0))) == MouseDown(
         "middle", 0, 0
     )
+
+
+def test_a_locked_mouse_sends_distances() -> None:
+    moved = event(pygame.MOUSEMOTION, pos=(12, 34), rel=(-3, 7))
+    assert _translate(moved, locked=True) == MouseMoveBy(-3, 7)
 
 
 @pytest.mark.parametrize("button", [4, 5, 8])

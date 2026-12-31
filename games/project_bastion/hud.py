@@ -1,7 +1,7 @@
 """The bars around the battle, and the panel of the chosen tower.
 
-Each frame the interface lists its buttons once. Drawing and clicking use the same list, so a
-button can never be drawn in one place and work in another.
+The interface lists its buttons once. Drawing and clicking use the same list, so a button can
+never be drawn in one place and work in another.
 """
 
 from __future__ import annotations
@@ -22,14 +22,13 @@ NAMES = tuple(TOWERS)
 
 @dataclass(frozen=True)
 class Button:
+    """A place that can be clicked, from its top left corner."""
+
     action: str
     x: float
     y: float
     width: float
     height: float
-
-    def holds(self, x: float, y: float) -> bool:
-        return self.x <= x < self.x + self.width and self.y <= y < self.y + self.height
 
 
 def buttons(tower: Tower | None) -> list[Button]:
@@ -69,19 +68,18 @@ def panel_corner(tower: Tower) -> tuple[float, float]:
     return x, max(2.0, min(tower.y - 40, BAR - 2 - panel_height(tower)))
 
 
-def find(listed: list[Button], x: float, y: float) -> str:
-    """The action under a point, or an empty string. Later buttons lie on top."""
-    return next((b.action for b in reversed(listed) if b.holds(x, y)), "")
-
-
-def covers(tower: Tower | None, x: float, y: float) -> bool:
-    """Whether the interface, and not the board, is under this point."""
-    if y >= BAR or x < LEFT or (x > 510 and y < 34):
-        return True
-    if tower is None:
-        return False
-    left, top = panel_corner(tower)
-    return left <= x < left + 148 and top <= y < top + panel_height(tower)
+def places(tower: Tower | None) -> list[Button]:
+    """Everything that can be clicked in a battle, from the bottom up: the board, the panels
+    that cover it, and the buttons on them."""
+    found = [
+        Button("board", 0, 0, VIEW_WIDTH, VIEW_HEIGHT),
+        Button("panel:waves", 0, 0, LEFT, VIEW_HEIGHT),
+        Button("panel:bar", 0, BAR, VIEW_WIDTH, VIEW_HEIGHT - BAR),
+        Button("panel:summary", 511, 0, VIEW_WIDTH - 511, 34),
+    ]
+    if tower:
+        found.append(Button("panel:tower", *panel_corner(tower), 148, panel_height(tower)))
+    return found + buttons(tower)
 
 
 def draw_hud(

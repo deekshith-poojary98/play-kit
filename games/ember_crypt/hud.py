@@ -14,15 +14,14 @@ import play_kit as pk
 
 GOLD, RED, BONE, GRAY, CYAN = "#ffc850", "#ff5030", "#f4e4c4", "#a08c84", "#70e0e0"
 INK = (14, 6, 12, 255)
-LETTER = 6
 EXTRA = {"'": (4, 4, 0, 0, 0, 0, 0), "%": (25, 25, 2, 4, 8, 19, 19)}
 
 
 @cache
-def letters() -> dict[str, pk.Image]:
-    """Pale letters with a dark outline, side by side in one image."""
+def letters() -> pk.Font:
+    """Pale letters with a dark outline, from one row of 7 x 9 pixel cells."""
     glyphs = {k: v for k, v in (FONT | EXTRA).items() if k != " "}
-    width = len(glyphs) * 8
+    width = len(glyphs) * 7
     page = bytearray(width * 9 * 4)
     for n, rows in enumerate(glyphs.values()):
         on = {
@@ -30,10 +29,10 @@ def letters() -> dict[str, pk.Image]:
         }
         edge = {(x + dx, y + dy) for x, y in on for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
         for x, y in edge:
-            at = (y * width + n * 8 + x) * 4
+            at = (y * width + n * 7 + x) * 4
             page[at : at + 4] = bytes((255, 255, 255, 255) if (x, y) in on else INK)
-    image = pk.Image.from_bytes(bytes(page), width, 9)
-    return {k: image.region(n * 8, 0, 7, 9) for n, k in enumerate(glyphs)}
+    image = pk.Image.from_bytes(page, width, 9)
+    return pk.Font.from_image(image, "".join(glyphs), 7, 9, spacing=-1)  # outlines overlap
 
 
 def text(
@@ -41,14 +40,9 @@ def text(
     align: str = "left", opacity: float = 1.0,
 ) -> None:  # fmt: skip
     """Pixel lettering. ``x`` and ``y`` are the upper corner, or the middle of the upper edge."""
-    glyphs = letters()
-    width = (len(words) * LETTER + 1) * size
-    left = x - width / 2 if align == "center" else x - width if align == "right" else x
-    for i, letter in enumerate(words.upper()):
-        if letter != " ":
-            place = round(left) + (i * LETTER + 3.5) * size
-            canvas.image(glyphs[letter], place, round(y) + 4.5 * size, scale=size, tint=color,
-                         opacity=opacity, smooth=False)  # fmt: skip
+    anchor = {"left": "top_left", "center": "top", "right": "top_right"}[align]
+    canvas.text(words.upper(), x, y, size=size * 9, font=letters(), color=color,
+                opacity=opacity, anchor=anchor)  # fmt: skip
 
 
 def panel(canvas: pk.Canvas, x: float, y: float, width: float, height: float) -> None:

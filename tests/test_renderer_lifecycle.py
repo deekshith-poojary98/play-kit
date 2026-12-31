@@ -109,6 +109,9 @@ class FakeContext:
     def buffer(self, *args: Any, **kwargs: Any) -> Any:
         return self._make("buffer")
 
+    def texture(self, *args: Any, **kwargs: Any) -> Any:
+        return self._make("texture")
+
     def vertex_array(self, *args: Any, **kwargs: Any) -> Any:
         return self._make("vao")
 
@@ -135,7 +138,7 @@ def test_a_failed_gpu_init_releases_what_it_already_created(gpu_module: Any) -> 
     ctx = FakeContext(fail_at="vao")
     with pytest.raises(RuntimeError, match="vao failed"):
         gpu_module.OpenGLBackend(ctx, 32, 32, offscreen=True)
-    assert set(ctx.log) == {"framebuffer", "program", "buffer", "context"}
+    assert set(ctx.log) == {"framebuffer", "program", "buffer", "texture", "context"}
 
 
 def test_a_failed_gpu_init_releases_even_when_release_itself_fails(gpu_module: Any) -> None:

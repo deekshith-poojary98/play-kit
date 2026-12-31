@@ -12,6 +12,8 @@ from sim import Inputs, Sim
 from solver import MOVES, ROUTES
 from view import View
 
+import play_kit as pk
+
 
 @pytest.mark.parametrize("name", ["plum", "walker"])
 def test_the_flash_has_the_same_shape_as_the_normal_drawing(name: str) -> None:
@@ -32,7 +34,7 @@ def test_effects_have_every_frame() -> None:
 def test_every_pose_on_the_way_through_a_level_is_drawn(number: int) -> None:
     names, seen = pictures().keys(), set()
     sim = Sim(load_level(number))
-    view = View(sim)
+    view = View(sim, pk.create_app().camera)
     for move in json.loads(ROUTES.read_text(encoding="utf-8"))[number]:
         left, right, jump = MOVES[move]
         for step in range(8):

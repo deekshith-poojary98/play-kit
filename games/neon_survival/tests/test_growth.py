@@ -32,7 +32,7 @@ def test_defeated_enemies_leave_gems_that_fly_to_the_player() -> None:
     app, game = playing()
     game._kill(game.spawn_enemy("charger", game.player.body.x + 80, game.player.body.y))
     assert [gem.value for gem in game.gems] == [2]
-    run_headless(app, frames=15)
+    run_headless(app, frames=15, draw=False)
     assert game.gems == []
     assert game.growth.gems == 2
 
@@ -40,10 +40,10 @@ def test_defeated_enemies_leave_gems_that_fly_to_the_player() -> None:
 def test_distant_gems_wait_and_a_magnet_reaches_further() -> None:
     app, game = playing()
     game.drop_gem(game.player.body.x + 140, game.player.body.y, 1)
-    run_headless(app, frames=20)
+    run_headless(app, frames=20, draw=False)
     assert len(game.gems) == 1
     game.player.stats.magnet = 1.6
-    run_headless(app, frames=30)
+    run_headless(app, frames=30, draw=False)
     assert game.gems == []
 
 
@@ -61,7 +61,7 @@ def test_leveling_up_stops_the_fight_until_an_upgrade_is_picked() -> None:
     level_up(app, game)
     assert len({card.name for card in game.cards}) == 3
     where, elapsed = enemy.body.x, game.elapsed
-    run_headless(app, frames=30)
+    run_headless(app, frames=30, draw=False)
     assert enemy.body.x == where
     assert game.elapsed == elapsed
     name = game.cards[1].name
@@ -78,7 +78,7 @@ def test_an_upgrade_can_be_clicked_but_not_by_accident() -> None:
     click = {0: [mouse_move(card.x, card.y), mouse_down(card.x, card.y)]}
     run_headless(app, frames=3, events=click)
     assert game.state == "upgrade"  # too soon after the screen appeared
-    run_headless(app, frames=30)
+    run_headless(app, frames=30, draw=False)
     run_headless(app, frames=2, events=click)
     assert game.state == "playing"
     assert game.growth.taken == {card.name: 1}
@@ -161,7 +161,7 @@ def test_titans_lead_every_fifth_wave_and_grow_tougher() -> None:
 def test_titan_throws_embers_that_hurt_and_can_be_cut() -> None:
     app, game = playing()
     titan = game.spawn_enemy("titan", game.player.body.x + 300, game.player.body.y)
-    run_headless(app, frames=int(TITAN_VOLLEY * 60) + 2)
+    run_headless(app, frames=int(TITAN_VOLLEY * 60) + 2, draw=False)
     assert len(game.embers) == TITAN_EMBERS
     ember = game.embers[0]
     ember.x, ember.y = game.player.body.x + 50, game.player.body.y
@@ -201,7 +201,7 @@ def test_pause_freezes_the_run() -> None:
     run_headless(app, frames=2, events={0: [key_down("p")]})
     assert game.state == "paused"
     elapsed = game.elapsed
-    run_headless(app, frames=20)
+    run_headless(app, frames=20, draw=False)
     assert game.elapsed == elapsed
     run_headless(app, frames=2, events={0: [key_down("p")]})
     assert game.state == "playing"
@@ -213,7 +213,7 @@ def test_knockback_is_frame_rate_independent() -> None:
         app, game = playing()
         enemy = game.spawn_enemy("chaser", game.player.body.x + 500, game.player.body.y)
         enemy.knock_from(1.0, 0.0)
-        run_headless(app, frames=frames, dt=dt)
+        run_headless(app, frames=frames, dt=dt, draw=False)
         travelled.append(enemy.body.x)
     assert travelled[0] == pytest.approx(travelled[1], abs=6)
 

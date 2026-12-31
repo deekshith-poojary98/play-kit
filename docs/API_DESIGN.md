@@ -31,6 +31,7 @@ app = pk.create_app(width=800, height=600, title="Play-Kit",
 
 # Lifecycle hooks (decorators). The parameter is optional in every case.
 @app.on_start            # def start(): ...
+@app.on_fixed_update     # def step(frame): ...     app.fixed_rate times a second
 @app.on_update           # def update(frame): ...   frame.dt, frame.time, frame.number
 @app.on_draw             # def draw(canvas): ...
 @app.on_stop             # def stop(): ...
@@ -59,12 +60,21 @@ canvas.rectangle(x, y, width, height, fill=..., rotation=..., ...)
 canvas.image(image, x, y, scale=...)             # image or path, this frame only
 canvas.draw(obj, ...)                            # draw existing objects once
 
+canvas.line(x1, y1, x2, y2, thickness=..., color=...)
+
 # Input
 app.keyboard.is_down("left", "a")    # any of the keys
 app.keyboard.was_pressed("space")    # only in the frame it went down
 app.keyboard.was_released("space")
 app.mouse.x, app.mouse.y, app.mouse.position
 app.mouse.is_down("left"), app.mouse.was_pressed("right")
+app.mouse.dx, app.mouse.dy           # movement since the last frame
+app.mouse.locked = True              # hide and hold the pointer; only dx and dy change
+app.mouse.visible = False            # only hide it
+
+# Clickable areas: objects that notice the mouse, unless another area is on top
+area = app.add(pk.ClickArea(x, y, width, height))
+area.hovered, area.was_clicked(), area.was_pressed(), area.is_down()
 
 # Colors: "orange", "light blue", "#f80", "#ff880080", (255, 136, 0), (255, 136, 0, 128)
 pk.Color.parse("orange").with_alpha(128).hex     # '#ffa50080'
@@ -137,6 +147,76 @@ print(round(ball.x), result.pixel(190, 300))
 | `canvas.rectangle(x=100, y=100, ...)` at its corner | `x, y` is the center, like every other object | One rule for all shapes; rotation and alignment are consistent. `left`/`top` cover edge alignment. |
 | `ball.x += 3` | `ball.x += 180 * frame.dt` taught everywhere | Per-frame steps change speed with the frame rate; `dt` is the habit we teach from the first animation. (`+= 3` still works.) |
 | `app.load_sprite("player.png")` | `pk.load_image("player.png")` and `pk.Sprite` | Loading does not need a running app. `Image` is pixels, not a visual. A `Sprite` is the visual: `position`, `move`, `rotation`, `contains`, and `app.add` work as they do for shapes. Draw once with `canvas.image(...)`. |
+
+## Fixed updates and the mouse: decisions
+
+- **Every input change is seen once by the frames and once by the steps.** Steps do
+  not line up with frames, so `was_pressed`, `was_released`, `dx`, and `dy` are kept
+  separately for `on_fixed_update`. Without this, a press is lost when a frame has no
+  step, and counted twice when it has two.
+- **Time owed starts at half a step.** A display that runs at the same rate as the
+  steps then gets one step in every frame, in spite of small timing noise.
+- **`Line` takes two points, but is still a centered `Visual`.** Its `width` is how far
+  it reaches from left to right, like every visual, so the line weight is `thickness`.
+- **`locked` belongs to the mouse, not the window.** It is a wish that can be set at any
+  time. When the window loses focus, the system frees the pointer until it returns.
+
+## Pictures and fonts: decisions
+
+- **`anchor` exists only on `canvas` calls.** It says what `x` and `y` mean for one
+  drawing. Kept objects always have their center at `x` and `y`, so that there is one
+  rule for movement and rotation; they have `left`, `right`, `top`, and `bottom`.
+- **`brightness` is separate from `tint`.** A tint is a color, and colors stop at 255.
+- **`flash` keeps the shape.** It blends the color, not the opacity, so it works for
+  pictures of any color.
+- **A `Font` has no size.** One font serves every text size, as in CSS.
+- **Shared images refuse `update`.** `load_image` gives the same image to everyone who
+  asks for the file, and a change would surprise the others.
+
+## Camera, groups, and layers: decisions
+
+- **The camera is a center, like every object.** `camera.position = player.position` then
+  needs no arithmetic, and an untouched camera leaves every position as it was.
+- **The camera moves the canvas too.** `canvas.circle` and `app.add(pk.Circle(...))` mean
+  the same place. What stays on screen says so, with `scroll=0`.
+- **`scroll` belongs to groups and canvas blocks, not to every object.** One number covers
+  scores (0), scenery (between 0 and 1), and the world (1). Zoom follows the same number.
+- **The mouse stays in window positions.** A click means different places in the world and
+  in a menu, so `camera.to_world` makes the choice visible.
+- **`follow` runs after the updates.** The camera then never shows where the target was one
+  frame ago. Its smoothing gives the same path at every frame rate.
+- **A `Group` at (0, 0) changes nothing.** Existing objects can be grouped without moving
+  them. Its edges cover its objects, so `x` need not be halfway between them.
+- **`canvas.layer` is a `with` block.** An argument on each call would have to be repeated,
+  and could not cover `canvas.draw`.
+
+## Sound: decisions
+
+- **`Sound` and `Playback` are separate**, like `Image` and `Sprite`. One sound can play many
+  times at once, and each playing has its own volume and pan.
+- **A `Sound` has no volume.** `load_sound` gives the same sound to everyone who asks for the
+  file, so a change would surprise the others.
+- **Sounds need a running application; music may wait for it.** A sound before the start is
+  usually a mistake, but "this is my music" is a natural thing to say while setting up.
+- **No device means silence, not an error.** A missing speaker is no reason to end a game. The
+  warning keeps the fallback visible, as for renderers.
+- **Decoding happens when a file is loaded.** A broken file fails there, not in the middle of a
+  game. Decoding needs no device, so it works in tests and on servers.
+
+## Clickable areas: decisions
+
+- **An area is an object, not a property of every object.** What can be clicked is often not
+  what is drawn: a panel is one area behind many pictures, and a small button wants a larger
+  area. Games that draw on the canvas have no objects to ask. Checking every sprite would also
+  cost time in programs that never use the mouse.
+- **Areas are looked up in the last picture.** The player clicked on what was on screen, so
+  layers, groups, scrolling, and the camera need no second set of rules.
+- **`app.mouse` keeps reporting everything.** An area never takes a press away from it, so
+  adding a button cannot change code that is elsewhere.
+- **No `Button`.** How a button looks is up to the program. A rectangle, a text, and an area
+  in a group make one in a few lines.
+- **`draw=False` skips `on_draw` functions** instead of ignoring what they draw. That is where
+  the time goes. Rules that must run in tests belong in the update functions anyway.
 
 ## Conventions for future API
 

@@ -26,7 +26,7 @@ def test_player_moves_right_with_arrow_and_d() -> None:
     for key in ("right", "d"):
         app, game = playing()
         start = game.player.body.x
-        run_headless(app, frames=30, events=hold(key))
+        run_headless(app, frames=30, events=hold(key), draw=False)
         assert game.player.body.x > start + 50
         assert game.player.body.y == pytest.approx(WORLD_HEIGHT / 2)
 
@@ -45,7 +45,7 @@ def test_player_moves_with_wasd_and_arrows() -> None:
     for key, (sign_x, sign_y) in moves.items():
         app, game = playing()
         start_x, start_y = game.player.body.x, game.player.body.y
-        run_headless(app, frames=20, events=hold(key))
+        run_headless(app, frames=20, events=hold(key), draw=False)
         moved = (game.player.body.x - start_x) * sign_x + (game.player.body.y - start_y) * sign_y
         assert moved > 20
 
@@ -56,7 +56,7 @@ def test_player_and_camera_stop_at_the_edge_of_the_world(key: str) -> None:
     near_x = 100 if key == "left" else WORLD_WIDTH - 100
     near_y = 100 if key == "up" else WORLD_HEIGHT - 100
     game.player.body.position = (near_x, near_y)
-    run_headless(app, frames=45, events=hold(key))
+    run_headless(app, frames=45, events=hold(key), draw=False)
     body, camera = game.player.body, game.camera
     edge = {
         "left": (body.x, PLAYER_RADIUS, camera.x, 0),
@@ -71,7 +71,7 @@ def test_player_and_camera_stop_at_the_edge_of_the_world(key: str) -> None:
 def test_the_camera_keeps_the_player_in_the_middle() -> None:
     app, game = playing()
     before = game.camera.x
-    run_headless(app, frames=30, events=hold("right"))
+    run_headless(app, frames=30, events=hold("right"), draw=False)
     assert game.camera.x > before + 100
     x, y = game.camera.to_screen(game.player.body.x, game.player.body.y)
     assert (x, y) == pytest.approx((VIEW_WIDTH / 2, VIEW_HEIGHT / 2), abs=1)
@@ -81,7 +81,7 @@ def test_the_camera_keeps_the_player_in_the_middle() -> None:
 def test_the_aim_follows_the_cursor_while_the_world_scrolls() -> None:
     app, game = playing()
     run_headless(app, frames=1, events={0: [mouse_move(VIEW_WIDTH / 2, 100)]})
-    run_headless(app, frames=40, events=hold("right"))
+    run_headless(app, frames=40, events=hold("right"), draw=False)
     assert game.player.aim_x == pytest.approx(0, abs=0.01)
     assert game.player.aim_y == pytest.approx(-1, abs=0.01)
 
@@ -91,7 +91,7 @@ def test_movement_is_frame_rate_independent() -> None:
     for dt, frames in ((1 / 30, 30), (1 / 60, 60), (1 / 120, 120)):
         app, game = playing()
         start = game.player.body.x
-        run_headless(app, frames=frames, dt=dt, events=hold("right"))
+        run_headless(app, frames=frames, dt=dt, events=hold("right"), draw=False)
         distances.append(game.player.body.x - start)
     expected = PLAYER_SPEED * 1.0
     for distance in distances:
@@ -103,7 +103,7 @@ def test_movement_is_frame_rate_independent() -> None:
 def test_diagonal_movement_is_not_faster() -> None:
     app, game = playing()
     start_x, start_y = game.player.body.x, game.player.body.y
-    run_headless(app, frames=60, events={0: [key_down("right"), key_down("down")]})
+    run_headless(app, frames=60, events={0: [key_down("right"), key_down("down")]}, draw=False)
     dx = game.player.body.x - start_x
     dy = game.player.body.y - start_y
     distance = (dx * dx + dy * dy) ** 0.5

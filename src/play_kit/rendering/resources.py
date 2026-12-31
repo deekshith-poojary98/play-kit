@@ -1,8 +1,10 @@
 """Pixel data shared by images, and how renderers learn to forget their copies of it.
 
 An `ImageData` is the decoded, premultiplied RGBA8 pixels of one image file (or
-buffer). It is immutable and may be drawn by any number of renderers, each of
-which keeps its own copy (a GPU texture, a CPU surface) keyed by `ImageData.id`.
+buffer). It may be drawn by any number of renderers, each of which keeps its own
+copy (a GPU texture, a CPU surface) keyed by `ImageData.id`. Its size never changes.
+`replace` gives it new pixels and a new `version`, and a renderer whose copy has
+another version refreshes it the next time it draws the image.
 
 Renderers never poll for stale copies. Each open renderer registers a release
 queue here; `release_everywhere` pushes an id onto every queue, and a renderer
@@ -64,13 +66,13 @@ def drain(queue: SimpleQueue[int]) -> list[int]:
 
 
 class ImageData:
-    """Decoded pixels: premultiplied RGBA8, top row first. Immutable.
+    """Decoded pixels: premultiplied RGBA8, top row first.
 
     Renderer copies are found by `id`, which is never reused. When the last
     reference goes, every open renderer is told to drop its copies.
     """
 
-    __slots__ = ("__weakref__", "height", "id", "pixels", "width")
+    __slots__ = ("__weakref__", "height", "id", "pixels", "version", "width")
 
     def __init__(self, pixels: bytes, width: int, height: int) -> None:
         check_image_size(width, height)
@@ -83,11 +85,25 @@ class ImageData:
         self.width = width
         self.height = height
         self.id = next(_ids)
+        self.version = 0
         weakref.finalize(self, release_everywhere, self.id)
 
     @property
     def size(self) -> tuple[int, int]:
         return (self.width, self.height)
+
+    def replace(self, pixels: bytes, x: int, y: int, width: int, height: int) -> None:
+        """Put new premultiplied pixels into a rectangle, which must lie inside the image."""
+        if width == self.width and height == self.height:
+            self.pixels = pixels
+        else:
+            whole = bytearray(self.pixels)
+            row = width * 4
+            for line in range(height):
+                at = ((y + line) * self.width + x) * 4
+                whole[at : at + row] = pixels[line * row : (line + 1) * row]
+            self.pixels = bytes(whole)
+        self.version += 1
 
     def release_renderer_copies(self) -> None:
         """Make every renderer drop its texture or surface; the pixels stay and stay valid."""

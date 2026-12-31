@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 from .._pygame import pygame
 from ..errors import BackendError, LifecycleError
 from ..events import (
@@ -12,6 +14,7 @@ from ..events import (
     KeyUp,
     MouseDown,
     MouseMove,
+    MouseMoveBy,
     MouseUp,
 )
 from ..input import KEY_NAMES
@@ -93,6 +96,7 @@ class SDLWindow:
         self._open = False
         self._surface: pygame.Surface | None = None
         self._window: pygame.Window | None = None
+        self._locked = False
         pygame.display.init()
         if opengl:
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
@@ -155,7 +159,7 @@ class SDLWindow:
     def poll_events(self) -> list[Event]:
         events: list[Event] = []
         for event in pygame.event.get():
-            translated = _translate(event)
+            translated = _translate(event, locked=self._locked)
             if translated is not None:
                 events.append(translated)
         return events
@@ -164,6 +168,17 @@ class SDLWindow:
         self.title = title
         if self._window is not None:
             self._window.title = title
+
+    def set_pointer(self, *, locked: bool, visible: bool) -> None:
+        pygame.mouse.set_visible(visible)
+        if locked != self._locked:
+            self._locked = locked
+            with warnings.catch_warnings():
+                # pygame-ce 2.5.2 only knows windows made by display.set_mode, and warns.
+                warnings.simplefilter("ignore", DeprecationWarning)
+                pygame.mouse.set_relative_mode(locked)
+            # Movement from before the change is a position, and from after it a distance.
+            pygame.event.clear(pygame.MOUSEMOTION)
 
     def present(self) -> None:
         assert self._window is not None
@@ -182,12 +197,15 @@ class SDLWindow:
         window, self._window, self._surface = self._window, None, None
         try:
             if window is not None:
-                window.destroy()
+                try:
+                    self.set_pointer(locked=False, visible=True)
+                finally:
+                    window.destroy()
         finally:
             pygame.display.quit()
 
 
-def _translate(event: pygame.event.Event) -> Event | None:
+def _translate(event: pygame.event.Event, *, locked: bool = False) -> Event | None:
     kind = event.type
     if kind == pygame.QUIT or kind == pygame.WINDOWCLOSE:
         return CloseRequested()
@@ -197,7 +215,7 @@ def _translate(event: pygame.event.Event) -> Event | None:
             return None
         return KeyDown(name) if kind == pygame.KEYDOWN else KeyUp(name)
     if kind == pygame.MOUSEMOTION:
-        return MouseMove(*event.pos)
+        return MouseMoveBy(*event.rel) if locked else MouseMove(*event.pos)
     if kind == pygame.MOUSEBUTTONDOWN or kind == pygame.MOUSEBUTTONUP:
         button = _MOUSE_BUTTONS.get(event.button)
         if button is None:

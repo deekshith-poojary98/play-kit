@@ -26,6 +26,9 @@ structure *and* by tests, so it can't erode silently.
    app.py         Application: config, lifecycle hooks, the frame loop
    scene.py       Scene: ordered set of persistent objects, layer ordering
    objects.py     Visual / Shape / Circle / Rectangle: the object model
+   group.py       Group: objects that move as one
+   camera.py      Camera: which part of the world is on screen
+   sound.py       Sound, Playback, Music, and the mixer that owns the voices
    canvas.py      Canvas: immediate drawing (builds the same objects)
    input.py       Keyboard / Mouse state, key-name vocabulary
    timing.py      Frame, FrameClock (pacing), FixedClock (tests)
@@ -40,6 +43,8 @@ structure *and* by tests, so it can't erode silently.
    events.py                platform-neutral input events
    platform/__init__.py     Window protocol
    platform/sdl.py          SDL2 window + event translation (imports pygame)
+   platform/audio.py        AudioOutput protocol, and an output that is silent
+   platform/sdl_audio.py    SDL2 sound and decoding          (imports pygame)
 ```
 
 **Dependency rules** (no cycles; each module only imports downward):
@@ -63,10 +68,13 @@ app.start()
        clock.tick()               → dt (paced to fps, capped at 0.25 s)
        keyboard/mouse begin frame → clear "pressed/released this frame"
        window.poll_events()       → Play-Kit events → input state
+       clickable areas            → who is hovered or pressed, by the last picture
        on_update(frame)           ← user changes the world
        draw_list.reset(background)
+       camera follows and shakes  → how records are placed on screen
        scene._emit(draw_list)     ← persistent objects, by layer
        on_draw(canvas)            ← immediate drawing, on top
+       draw_list.arrange()        ← only if canvas.layer put drawings lower
        renderer.render(draw_list)
        window.present()
   └─ on_stop hooks                (normal stop, window close, or Ctrl+C)
@@ -130,7 +138,7 @@ the edge, so a shape's size is exactly what you asked for.
 
 `canvas.circle(...)` builds a real `pk.Circle` and draws it once; `app.add(circle)`
 keeps one on screen. Persistent objects are drawn first (by layer), immediate
-drawing on top. `canvas.background()` sets the frame's background color rather
+drawing on top, unless `canvas.layer` puts it lower. `canvas.background()` sets the frame's background color rather
 than painting over the scene, so calling it never erases persistent objects.
 Cost: immediate drawing pays object construction (~2.6 µs/shape, measured);
 retained objects are ~8x cheaper per shape. Optimise later if needed.

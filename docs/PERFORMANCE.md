@@ -75,6 +75,7 @@ GPU device reported by the driver: `Apple M4 (OpenGL 4.1)`.
 |---|---|---|
 | Draw list: `struct.pack_into` into a reusable buffer instead of extending an `array` | 10k-shape build 5.08 ms; 726 KiB allocated per frame | 3.10 ms; 156 KiB (remaining: the scene's sorted list) |
 | GPU: all shapes in one instanced draw call (SDF shader) | (designed in) | 10k shapes render in 1.3 ms |
+| GPU: one draw call reads up to 16 images (0.2.0; 1280x720 at 2x, rendering only) | 1,000 sprites from 8 images 3.4 ms; from 40 images 3.4 ms | 0.8 ms; 1.4 ms (from one image: 0.7 ms before and after). Filling the screen 8 times from 16 images costs 0.13 ms more |
 
 Not done, deliberately: native extensions, NumPy, spatial culling, dirty-region
 tracking. None is justified by a measured problem yet.
@@ -86,6 +87,8 @@ tracking. None is justified by a measured problem yet.
 - Move things with `speed * frame.dt` so motion is identical at any frame rate.
 - Hide objects you'll reuse (`visible = False`) instead of removing and
   re-creating them.
+- Put small pictures on one sheet and use `image.region`, or keep to 16 images or fewer
+  that take turns. Bake backgrounds that never change into one image.
 - Check `app.backend` when performance surprises you; a CPU fallback is the
   usual cause on machines without a working GPU driver.
 

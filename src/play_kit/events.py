@@ -26,6 +26,14 @@ class MouseMove:
 
 
 @dataclass(frozen=True, slots=True)
+class MouseMoveBy:
+    """The mouse moved while it is locked: a distance, without a position."""
+
+    dx: float
+    dy: float
+
+
+@dataclass(frozen=True, slots=True)
 class MouseDown:
     button: str
     x: float
@@ -49,4 +57,4 @@ class CloseRequested:
     """The user asked to close the window."""
 
 
-Event = KeyDown | KeyUp | MouseMove | MouseDown | MouseUp | FocusLost | CloseRequested
+Event = KeyDown | KeyUp | MouseMove | MouseMoveBy | MouseDown | MouseUp | FocusLost | CloseRequested

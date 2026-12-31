@@ -65,6 +65,10 @@ Objects never see any of this.
   blended with `ONE, ONE_MINUS_SRC_ALPHA`.
 - A whole frame of shapes is one buffer upload and **one draw call**,
   regardless of the mix of circles, rectangles, rotations and transparency.
+- One draw call reads up to 16 images, the number of texture units that OpenGL 3.3
+  guarantees. Frames that mix images upload one more byte per record, which names the
+  texture. A 17th image, or a polygon, starts another draw call. Runs with a single image
+  use a simpler program without that choice.
 - The instance buffer grows by doubling and is reused across frames.
 - `GL_RENDERER` is recorded as the device. Strings naming software rasterizers
   (llvmpipe, softpipe, swrast, SwiftShader, lavapipe, "Software", GDI Generic,

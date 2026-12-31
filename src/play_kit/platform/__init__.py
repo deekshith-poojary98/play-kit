@@ -30,6 +30,9 @@ class Window(Protocol):
 
     def set_title(self, title: str) -> None: ...
 
+    def set_pointer(self, *, locked: bool, visible: bool) -> None:
+        """Lock the mouse pointer to the window (which hides it), or only show or hide it."""
+
     def present(self) -> None:
         """Show the frame that was just rendered."""
 

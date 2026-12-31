@@ -67,6 +67,8 @@ nav:
       - Getting started: getting-started.md
       - Images and sprites: images-and-sprites.md
       - Text: text.md
+      - Camera, groups, and layers: camera-and-groups.md
+      - Sound and music: sound.md
       - API reference: api.md
       - Troubleshooting: troubleshooting.md
   - Design:

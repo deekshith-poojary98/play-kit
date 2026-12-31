@@ -27,6 +27,47 @@ class Frame:
     """Seconds since the previous frame: ``ball.x += 200 * frame.dt`` moves 200 px per second."""
 
 
+MAX_CATCH_UP = 0.1
+"""Most time (seconds) that the fixed updates of one frame may make up for.
+
+Below ten frames a second the fixed updates run slower than real time. Without a
+limit, steps that take longer than the time they stand for would pile up for good.
+"""
+
+
+class FixedSteps:
+    """Works out how many fixed steps each frame is worth.
+
+    The time owed starts at half a step. A display that runs at the same rate as
+    the steps then gets exactly one step a frame: its timing noise would have to
+    add up to half a step before a frame got none or two. No time is lost.
+    """
+
+    def __init__(self, rate: float) -> None:
+        self.dt = 1.0 / rate
+        self.number = 0
+        """Steps handed out so far."""
+        self._owed = 0.5
+
+    def take(self, dt: float) -> int:
+        """Add the time of one frame and return the number of steps that are due."""
+        self._owed += min(dt, max(MAX_CATCH_UP, self.dt)) / self.dt
+        # Rounding errors must not hold back a step that is due.
+        steps = int(self._owed + 1e-9)
+        self._owed = max(0.0, self._owed - steps)
+        return steps
+
+    def next(self) -> Frame:
+        frame = Frame(self.number, (self.number + 1) * self.dt, self.dt)
+        self.number += 1
+        return frame
+
+    @property
+    def progress(self) -> float:
+        """How far time has moved from the last step toward the next one, from 0 to 1."""
+        return min(self._owed, 1.0)
+
+
 class Clock(Protocol):
     def start(self) -> None: ...
 

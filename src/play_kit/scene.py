@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from operator import attrgetter
 from typing import TypeVar
 
-from .objects import Visual
+from .objects import Visual, _by_layer
 from .rendering.drawlist import DrawList
 
 V = TypeVar("V", bound=Visual)
-
-_by_layer = attrgetter("_layer")
 
 
 class Scene:
@@ -57,7 +54,20 @@ class Scene:
         return iter(sorted(self._objects, key=_by_layer))
 
     def _emit(self, draw_list: DrawList) -> None:
-        for obj in sorted(self._objects, key=_by_layer):
+        objects = sorted(self._objects, key=_by_layer)
+        if not objects:
+            return
+        layer = objects[0]._layer
+        draw_list.set_layer(layer)
+        if objects[-1]._layer == layer:
+            for obj in objects:
+                if obj._visible:
+                    obj._emit(draw_list)
+            return
+        for obj in objects:
+            if obj._layer != layer:
+                layer = obj._layer
+                draw_list.set_layer(layer)
             if obj._visible:
                 obj._emit(draw_list)
 

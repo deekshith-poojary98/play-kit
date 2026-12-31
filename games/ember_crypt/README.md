@@ -5,7 +5,9 @@ Fight through three levels under an old graveyard, find the keys, and put out th
 
 ## Install and run
 
-From the Play-Kit repository root, with the project virtual environment active:
+The game needs the Play-Kit in this repository, which is newer than the one on PyPI. From the
+repository root, with the project virtual environment active and Play-Kit installed by
+`pip install -e .`:
 
 ```
 python games/ember_crypt/game.py
@@ -19,16 +21,15 @@ The window is 1280×720.
 |---|---|
 | Move and sidestep | W, A, S, D. The up and down arrows also move |
 | Turn | Left and right arrows, or move the mouse |
-| Move the pointer back without turning | Hold the right mouse button |
 | Fire | Space or left click |
 | Go through a door | Walk up to it |
 | Leave through the gate, press on cracked walls | E or Enter |
 | Choose a weapon | 1 to 4 |
 | Map of what you have seen | M |
 | Pause | Esc or P |
+| Sound on or off | N |
 
-Play-Kit cannot hide the pointer or lock it inside the window. When it reaches a side, hold the right
-button and bring it back, or turn with the arrow keys.
+The pointer is hidden and held in the window while you play. Pause to get it back.
 
 ## Gameplay
 
@@ -65,6 +66,7 @@ button and bring it back, or turn with the arrow keys.
 | `light.py` | Works out the light, and paints the floor and ceiling of a level |
 | `view.py` | Draws the world, its effects, and the weapon |
 | `hud.py` | The status bar, the map, and lettering |
+| `sounds.py` | Computes every sound, and plays them from where they happen |
 | `game.py` | Screens, input, and the main loop |
 | `storage.py`, `font.py` | The saved progress, and the pixel letters |
 | `assets/` | The finished pictures |

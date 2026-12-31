@@ -1,7 +1,7 @@
-"""Draws the game: a camera, scrolling city layers, sprites, sparkles, and lettering.
+"""Draws the game: scrolling city layers, sprites, sparkles, and lettering.
 
 Everything is placed in art pixels, from its top-left corner, and drawn ``ZOOM`` times
-larger. `Brush` does that conversion, so nothing else needs to think about it.
+larger: the camera enlarges the level, and `Brush` enlarges what stays on screen.
 """
 
 from __future__ import annotations
@@ -46,10 +46,14 @@ RED = "#ff7468"
 
 
 class Brush:
-    """Draws named pictures and lettering for one frame."""
+    """Draws named pictures and lettering for one frame.
 
-    def __init__(self, canvas: pk.Canvas) -> None:
+    ``world`` is for drawings that the camera moves and enlarges.
+    """
+
+    def __init__(self, canvas: pk.Canvas, *, world: bool = False) -> None:
         self.canvas = canvas
+        self._unit = 1 if world else ZOOM
         self._pictures = pictures()
 
     def put(
@@ -64,15 +68,14 @@ class Brush:
         opacity: float = 1.0,
         rotation: float = 0.0,
     ) -> None:
-        picture = self._pictures[name]
         # The left edge lands on a whole screen pixel, so pixels keep an even size.
-        left, top = round(x * ZOOM), round(y * ZOOM)
-        size = ZOOM * zoom
+        unit = self._unit
         self.canvas.image(
-            picture,
-            left + picture.width * size / 2,
-            top + picture.height * size / 2,
-            scale=size,
+            self._pictures[name],
+            round(x * ZOOM) / ZOOM * unit,
+            round(y * ZOOM) / ZOOM * unit,
+            anchor="top_left",
+            scale=unit * zoom,
             flip_x=flip,
             tint=tint,
             opacity=opacity,
@@ -109,12 +112,13 @@ class Brush:
         self, x: float, y: float, width: float, height: float, color: str, opacity: float = 1.0
     ) -> None:
         self.canvas.rectangle(
-            (x + width / 2) * ZOOM,
-            (y + height / 2) * ZOOM,
-            width * ZOOM,
-            height * ZOOM,
+            x * self._unit,
+            y * self._unit,
+            width * self._unit,
+            height * self._unit,
             fill=color,
             opacity=opacity,
+            anchor="top_left",
         )
 
 
@@ -154,10 +158,14 @@ class Effect:
 
 
 class View:
-    """Watches one level through a camera."""
+    """Shows one level and points the camera at the fox."""
 
-    def __init__(self, sim: Sim) -> None:
+    def __init__(self, sim: Sim, camera: pk.Camera) -> None:
         self.sim = sim
+        self.camera = camera
+        camera.reset()
+        camera.zoom = ZOOM
+        camera.bounds = (0, 0, sim.level.width, sim.level.height - CELLAR)
         self.rng = random.Random(1)
         self.bits: list[Bit] = []
         self.effects: list[Effect] = []
@@ -165,10 +173,7 @@ class View:
         self.cast = 0.0
         self.clock = 0.0
         self.stride = 0.0
-        self.shake = 0.0
         self.ahead = 0.0
-        self.cam_x = 0.0
-        self.cam_y = 0.0
         self._blocks = _by_column(sim.level)
         self._flowers = _flowers(sim.level)
         self._follow(1.0)
@@ -179,7 +184,6 @@ class View:
         """Advance animation by one step and turn the level's events into effects."""
         self.clock += STEP
         self.stride += abs(self.sim.player.vx) * STEP
-        self.shake = max(0.0, self.shake - STEP)
         self.landed = max(0.0, self.landed - STEP)
         self.cast = max(0.0, self.cast - STEP)
         p, stride = self.sim.player, self.stride
@@ -200,17 +204,15 @@ class View:
         self._follow(0.12)
 
     def _follow(self, pace: float) -> None:
-        p, level = self.sim.player, self.sim.level
+        p, camera = self.sim.player, self.camera
         if self.sim.state == "dying":
             return
         # Look a little ahead, turning smoothly when the player does.
         self.ahead += (p.facing * 26.0 - self.ahead) * min(1.0, pace * 0.35)
-        goal_x = p.cx + self.ahead - VIEW_WIDTH / 2
-        goal_y = p.cy - VIEW_HEIGHT * 0.35
-        goal_x = min(max(goal_x, 0.0), level.width - VIEW_WIDTH)
-        goal_y = min(max(goal_y, 0.0), level.height - CELLAR - VIEW_HEIGHT)
-        self.cam_x += (goal_x - self.cam_x) * pace
-        self.cam_y += (goal_y - self.cam_y) * pace
+        x, y = camera.position
+        camera.position = (p.cx + self.ahead, p.cy + VIEW_HEIGHT * 0.15)
+        goal_x, goal_y = camera.position  # kept inside the level
+        camera.position = (x + (goal_x - x) * pace, y + (goal_y - y) * pace)
 
     def _show(self, event: Event) -> None:
         x, y = event.x, event.y
@@ -255,7 +257,7 @@ class View:
             above = 30 if event.kind == "checkpoint" else 10
             self.bits.append(Bit(x, y - above, 0, -24, 0.9, color, text=text))
         if event.kind in {"hurt", "die"}:
-            self.shake = 0.25
+            self.camera.shake(2.5 * ZOOM, seconds=0.25)
 
     def _effect(self, kind: str, x: float, y: float, pace: float, flip: bool = False) -> None:
         self.effects.append(Effect(kind, x, y, pace, flip))
@@ -278,64 +280,59 @@ class View:
 
     # Drawing -------------------------------------------------------------------------------
 
-    def draw(self, brush: Brush) -> None:
-        draw_backdrop(
-            brush,
-            self.sim.level.sky,
-            self.cam_x,
-            self.sim.level.height - CELLAR - VIEW_HEIGHT - self.cam_y,
-            self.clock,
-        )
-        wobble = 2.5 * self.shake / 0.25
-        left = self.cam_x + self.rng.uniform(-wobble, wobble)
-        top = self.cam_y + self.rng.uniform(-wobble, wobble)
+    def draw(self, canvas: pk.Canvas) -> None:
+        level, camera = self.sim.level, self.camera
+        with canvas.layer(scroll=0):  # every layer of the city moves at its own pace
+            below = level.height - CELLAR - camera.bottom
+            draw_backdrop(Brush(canvas), level.sky, camera.left, below, self.clock)
+        brush = Brush(canvas, world=True)
         for item in self.sim.items:
             if item.kind in {"checkpoint", "finish", "chest", "spring"}:
-                self._draw_item(brush, item, left, top)
+                self._draw_item(brush, item)
         for col, row in self._flowers:
             if self._sees(col * TILE, 20):
-                brush.put("flower", col * TILE + 2 - left, row * TILE + 5 - top)
+                brush.put("flower", col * TILE + 2, row * TILE + 5)
         for saw in self.sim.saws:
             if self._sees(saw.x, 20):
                 frame = int(self.clock * 24) % SAW_FRAMES
-                brush.put(f"saw{frame}", saw.x - 21 - left, saw.y - 21 - top)
-        self._draw_blocks(brush, left, top)
+                brush.put(f"saw{frame}", saw.x - 21, saw.y - 21)
+        self._draw_blocks(brush)
         for platform in self.sim.platforms:
-            brush.put("lift", platform.x - left, platform.y - 1 - top)
+            brush.put("lift", platform.x, platform.y - 1)
         for item in self.sim.items:
             if item.kind in {"coin", "crystal", "heart"}:
-                self._draw_item(brush, item, left, top)
+                self._draw_item(brush, item)
         for enemy in self.sim.enemies:
-            self._draw_enemy(brush, enemy, left, top)
+            self._draw_enemy(brush, enemy)
         for spark in self.sim.sparks:
             frame = int(self.clock * 20) % 2
-            brush.put(f"spark{frame}", spark.x - 3 - left, spark.y - 2 - top, flip=spark.vx < 0)
-        self._draw_fox(brush, left, top)
+            brush.put(f"spark{frame}", spark.x - 3, spark.y - 2, flip=spark.vx < 0)
+        self._draw_fox(brush)
         for effect in self.effects:
             name = f"{effect.kind}{effect.frame}"
             width, height = brush.size(name)
-            x, y = effect.x - width / 2 - left, effect.y - height / 2 - top
+            x, y = effect.x - width / 2, effect.y - height / 2
             brush.put(name, x, y, flip=effect.flip)
         for bit in self.bits:
             fade = math.ceil(4 * bit.life / bit.full) / 4
             if bit.text:
-                brush.text(bit.text, bit.x - left, bit.y - top, tint=bit.color, opacity=fade)
+                brush.text(bit.text, bit.x, bit.y, tint=bit.color, opacity=fade)
             else:
                 size = bit.size
-                x, y = bit.x - 2 * size - left, bit.y - 2 * size - top
+                x, y = bit.x - 2 * size, bit.y - 2 * size
                 brush.put("speck", x, y, zoom=size, tint=bit.color, opacity=fade)
 
     def _sees(self, x: float, margin: float) -> bool:
-        return -margin <= x - self.cam_x <= VIEW_WIDTH + margin
+        return self.camera.left - margin <= x <= self.camera.right + margin
 
-    def _draw_blocks(self, brush: Brush, left: float, top: float) -> None:
+    def _draw_blocks(self, brush: Brush) -> None:
         level = self.sim.level
-        first = max(0, int(left // TILE) - 1)
-        for col in range(first, min(level.cols, int((left + VIEW_WIDTH) // TILE) + 2)):
+        first = max(0, int(self.camera.left // TILE) - 1)
+        for col in range(first, min(level.cols, int(self.camera.right // TILE) + 2)):
             for block in self._blocks.get(col, ()):
                 if (block.col, block.row) in self.sim.broken:
                     continue
-                x, y = block.col * TILE - left, block.row * TILE - top
+                x, y = block.col * TILE, block.row * TILE
                 if block.kind == "#":
                     above = level.solid.get((block.col, block.row - 1))
                     name = "deep" if above == "#" else "ground"
@@ -343,10 +340,10 @@ class View:
                 else:
                     brush.put({"-": "plank", "^": "spikes"}.get(block.kind, block.kind), x, y)
 
-    def _draw_item(self, brush: Brush, item: Item, left: float, top: float) -> None:
+    def _draw_item(self, brush: Brush, item: Item) -> None:
         if not self._sees(item.cx, 30):
             return
-        x, y = item.x - left, item.y - top
+        x, y = item.x, item.y
         bob = round(math.sin(self.clock * 3 + item.x * 0.1) * 1.5)
         if item.kind == "coin":
             frame = int(self.clock * 8 + item.x / TILE) % 4
@@ -365,7 +362,7 @@ class View:
         elif item.kind == "finish":
             brush.put(f"flag{int(self.clock * 5) % 2}", x, y - 1)
 
-    def _draw_enemy(self, brush: Brush, enemy: Enemy, left: float, top: float) -> None:
+    def _draw_enemy(self, brush: Brush, enemy: Enemy) -> None:
         if not self._sees(enemy.cx, 20):
             return
         # A tint can only darken, so a hit shows a white copy of the drawing.
@@ -376,20 +373,20 @@ class View:
         else:
             pose = "hurt" if enemy.flash else f"walk{int(enemy.age * 9) % 4}"
             x, y = enemy.cx - 12, enemy.bottom - 17
-        brush.put(f"{name}_{pose}", x - left, y - top, flip=enemy.facing < 0)
+        brush.put(f"{name}_{pose}", x, y, flip=enemy.facing < 0)
 
-    def _draw_fox(self, brush: Brush, left: float, top: float) -> None:
+    def _draw_fox(self, brush: Brush) -> None:
         sim, p = self.sim, self.sim.player
         if p.safe and not p.stun and sim.state == "playing" and int(self.clock * 16) % 2:
             return
-        x = p.cx - 16 - left
+        x = p.cx - 16
         if sim.state == "dying":
             rise = sim.state_time
             y = min(p.y, sim.level.height - 20) - 150 * rise + 260 * rise * rise
-            brush.put("fox_hurt", x, y - 6 - top, rotation=rise * 540)
+            brush.put("fox_hurt", x, y - 6, rotation=rise * 540)
             return
         pose = self._pose() + ("_cast" if self.cast and not p.stun else "")
-        brush.put(f"fox_{pose}", x, p.bottom - 23 - top, flip=p.facing < 0)
+        brush.put(f"fox_{pose}", x, p.bottom - 23, flip=p.facing < 0)
 
     def _pose(self) -> str:
         p = self.sim.player

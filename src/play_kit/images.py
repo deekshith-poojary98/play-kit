@@ -2,7 +2,9 @@
 
 An `Image` is decoded pixels. Loading the same file again returns the same
 object while anyone still holds it. `unload()` only asks renderers to drop
-their copies; the pixels stay, and the next draw uploads them again.
+their copies; the pixels stay, and the next draw uploads them again. `update()`
+gives an image new pixels. It is refused for images that other code may have got from
+the load cache.
 
 A `Sprite` draws an image (or a rectangular region of one). Its size is the
 region's size times `scale_x` and `scale_y`.
@@ -16,7 +18,7 @@ from pathlib import Path
 
 from .color import Color, ColorLike
 from .errors import ResourceError, _MissingResourceError, did_you_mean
-from .objects import Visual, _flag, _shown, _size
+from .objects import Visual, _flag, _number, _shown, _size
 from .rendering.drawlist import DrawList
 from .rendering.resources import (
     ImageData,
@@ -25,6 +27,9 @@ from .rendering.resources import (
     decode_image_file,
     file_identity,
 )
+
+MAX_BRIGHTNESS = 8.0
+_WHITE = Color(255, 255, 255)
 
 _cache: WeakCache[Image] = WeakCache()
 
@@ -40,12 +45,12 @@ def load_image(path: str | os.PathLike[str], *, cache: bool = True) -> Image:
     try:
         resolved, key = file_identity(path)
     except FileNotFoundError:
-        raise _missing(path) from None
+        raise _missing("image", path) from None
     except OSError as exc:
         raise ResourceError(f"Could not read image {os.fspath(path)}: {exc}") from exc
     if not cache:
         return Image._from_data(_decode(resolved))
-    return _cache.get_or_create(key, lambda: Image._from_data(_decode(resolved)))
+    return _cache.get_or_create(key, lambda: Image._from_data(_decode(resolved), shared=True))
 
 
 def _decode(path: Path) -> ImageData:
@@ -57,7 +62,7 @@ def _decode(path: Path) -> ImageData:
         raise ResourceError(f"Could not load image {path}: {exc}") from exc
 
 
-def _missing(path: str | os.PathLike[str]) -> _MissingResourceError:
+def _missing(kind: str, path: str | os.PathLike[str]) -> _MissingResourceError:
     requested = Path(path).expanduser()
     try:
         resolved = requested.resolve(strict=False)
@@ -67,7 +72,7 @@ def _missing(path: str | os.PathLike[str]) -> _MissingResourceError:
     with contextlib.suppress(OSError):
         names = [entry.name for entry in resolved.parent.iterdir() if entry.is_file()]
     hint = did_you_mean(resolved.name, names)
-    return _MissingResourceError(f"Could not find image {resolved}.{hint}")
+    return _MissingResourceError(f"Could not find {kind} {resolved}.{hint}")
 
 
 def _premultiply(pixels: bytes, width: int, height: int) -> bytes:
@@ -78,12 +83,13 @@ def _premultiply(pixels: bytes, width: int, height: int) -> bytes:
 
 
 class Image:
-    """Decoded pixels. Immutable; two images are equal only when they are the same object."""
+    """Decoded pixels. Two images are equal only when they are the same object."""
 
-    __slots__ = ("__weakref__", "_data", "_height", "_width", "_x", "_y")
+    __slots__ = ("__weakref__", "_data", "_height", "_shared", "_width", "_x", "_y")
 
     _data: ImageData
     _height: int
+    _shared: bool
     _width: int
     _x: int
     _y: int
@@ -92,18 +98,21 @@ class Image:
         raise TypeError("Images are created with pk.load_image() or Image.from_bytes().")
 
     @classmethod
-    def _view(cls, data: ImageData, x: int, y: int, width: int, height: int) -> Image:
+    def _view(
+        cls, data: ImageData, x: int, y: int, width: int, height: int, *, shared: bool
+    ) -> Image:
         image = object.__new__(cls)
         image._data = data
         image._x = x
         image._y = y
         image._width = width
         image._height = height
+        image._shared = shared
         return image
 
     @classmethod
-    def _from_data(cls, data: ImageData) -> Image:
-        return cls._view(data, 0, 0, data.width, data.height)
+    def _from_data(cls, data: ImageData, *, shared: bool = False) -> Image:
+        return cls._view(data, 0, 0, data.width, data.height, shared=shared)
 
     @classmethod
     def from_bytes(
@@ -116,19 +125,7 @@ class Image:
     ) -> Image:
         """An image from raw RGBA bytes, top row first. The input is copied and never cached."""
         check_image_size(width, height)
-        if not isinstance(pixels, (bytes, bytearray, memoryview)):
-            raise TypeError(f"pixels must be bytes, bytearray or memoryview, got {_shown(pixels)}.")
-        raw = bytes(pixels)
-        expected = width * height * 4
-        if len(raw) != expected:
-            raise ValueError(
-                f"Expected {expected} bytes of RGBA pixels for a {width}x{height} image, "
-                f"got {len(raw)}."
-            )
-        if premultiplied is not True and premultiplied is not False:
-            raise TypeError(f"premultiplied must be True or False, got {premultiplied!r}.")
-        if not premultiplied:
-            raw = _premultiply(raw, width, height)
+        raw = _pixel_bytes(pixels, width, height, premultiplied)
         return cls._from_data(ImageData(raw, width, height))
 
     @property
@@ -158,7 +155,27 @@ class Image:
                 f"Region ({x}, {y}, {width}, {height}) lies outside this "
                 f"{self._width}x{self._height} image."
             )
-        return Image._view(self._data, self._x + x, self._y + y, width, height)
+        return Image._view(self._data, self._x + x, self._y + y, width, height, shared=self._shared)
+
+    def update(
+        self, pixels: bytes | bytearray | memoryview, *, premultiplied: bool = False
+    ) -> None:
+        """Replace the pixels of this image, or of this region of one.
+
+        ``pixels`` are RGBA bytes for exactly this size, and are copied. Everything that
+        draws the image shows them from the next drawn frame. This is much cheaper than
+        making a new image for every frame.
+
+        Images from `load_image` may be shared, so they can't be changed. Load the file
+        with ``cache=False`` to get one that can.
+        """
+        if self._shared:
+            raise ValueError(
+                "This image came from pk.load_image(), so other code may be using it too. "
+                "Load it with cache=False to get a copy that can be updated."
+            )
+        raw = _pixel_bytes(pixels, self._width, self._height, premultiplied)
+        self._data.replace(raw, self._x, self._y, self._width, self._height)
 
     def unload(self) -> None:
         """Drop renderer copies of these pixels. The image and its regions stay valid."""
@@ -188,6 +205,22 @@ class Image:
         )
 
 
+def _pixel_bytes(pixels: object, width: int, height: int, premultiplied: object) -> bytes:
+    """Checked, copied and premultiplied RGBA bytes for a ``width`` x ``height`` image."""
+    if not isinstance(pixels, (bytes, bytearray, memoryview)):
+        raise TypeError(f"pixels must be bytes, bytearray or memoryview, got {_shown(pixels)}.")
+    raw = bytes(pixels)
+    expected = width * height * 4
+    if len(raw) != expected:
+        raise ValueError(
+            f"Expected {expected} bytes of RGBA pixels for a {width}x{height} image, "
+            f"got {len(raw)}."
+        )
+    if premultiplied is not True and premultiplied is not False:
+        raise TypeError(f"premultiplied must be True or False, got {premultiplied!r}.")
+    return raw if premultiplied else _premultiply(raw, width, height)
+
+
 def _whole(name: str, value: object) -> int:
     if type(value) is not int:
         raise TypeError(f"{name} must be a whole number, got {value!r}.")
@@ -205,7 +238,18 @@ def _as_image(value: Image | str | os.PathLike[str]) -> Image:
 class Sprite(Visual):
     """An image, or a region of one, drawn centered on ``(x, y)``."""
 
-    __slots__ = ("_flip_x", "_flip_y", "_image", "_scale_x", "_scale_y", "_smooth", "_tint")
+    __slots__ = (
+        "_brightness",
+        "_flash",
+        "_flash_color",
+        "_flip_x",
+        "_flip_y",
+        "_image",
+        "_scale_x",
+        "_scale_y",
+        "_smooth",
+        "_tint",
+    )
 
     def __init__(
         self,
@@ -217,6 +261,9 @@ class Sprite(Visual):
         height: float | None = None,
         scale: float | None = None,
         tint: ColorLike = "white",
+        brightness: float = 1.0,
+        flash: float = 0.0,
+        flash_color: ColorLike = "white",
         flip_x: bool = False,
         flip_y: bool = False,
         smooth: bool = True,
@@ -238,6 +285,16 @@ class Sprite(Visual):
         if height is not None:
             self.height = height
         self.tint = tint
+        self._brightness = 1.0
+        self._flash = 0.0
+        self._flash_color = _WHITE
+        # Most sprites use none of these, and games may create hundreds each frame.
+        if brightness != 1.0:
+            self.brightness = brightness
+        if flash != 0.0:
+            self.flash = flash
+        if flash_color != "white":
+            self.flash_color = flash_color
         self.flip_x = flip_x
         self.flip_y = flip_y
         self.smooth = smooth
@@ -307,6 +364,41 @@ class Sprite(Visual):
         self._tint = Color.parse(value)
 
     @property
+    def brightness(self) -> float:
+        """Multiplies the colors, from 0 (black) to 8. Above 1 the image gets brighter."""
+        return self._brightness
+
+    @brightness.setter
+    def brightness(self, value: float) -> None:
+        number = _number("brightness", value)
+        if not 0.0 <= number <= MAX_BRIGHTNESS:
+            raise ValueError(f"brightness must be from 0 to {MAX_BRIGHTNESS:g}, got {value!r}.")
+        self._brightness = number
+
+    @property
+    def flash(self) -> float:
+        """How far the image is blended toward ``flash_color``: 0.0 not at all, 1.0 fully.
+
+        Set it to 1 when something is hit, and let it fall back to 0.
+        """
+        return self._flash
+
+    @flash.setter
+    def flash(self, value: float) -> None:
+        number = _number("flash", value)
+        if not 0.0 <= number <= 1.0:
+            raise ValueError(f"flash must be between 0.0 and 1.0, got {value!r}.")
+        self._flash = number
+
+    @property
+    def flash_color(self) -> Color:
+        return self._flash_color
+
+    @flash_color.setter
+    def flash_color(self, value: ColorLike) -> None:
+        self._flash_color = Color.parse(value)
+
+    @property
     def flip_x(self) -> bool:
         return self._flip_x
 
@@ -347,6 +439,9 @@ class Sprite(Visual):
             self._tint,
             self._opacity,
             self._smooth,
+            self._brightness,
+            self._flash,
+            self._flash_color,
         )
 
     def __repr__(self) -> str:

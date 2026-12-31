@@ -27,7 +27,7 @@ def playing():
 
 
 def step(app, frames: int = 1, dt: float = 1 / 60, events=None) -> None:
-    run_headless(app, frames=frames, dt=dt, events=events)
+    run_headless(app, frames=frames, dt=dt, events=events, draw=False)
 
 
 def test_charger_approaches_the_player() -> None:

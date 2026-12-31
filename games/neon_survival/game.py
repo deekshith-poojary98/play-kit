@@ -289,7 +289,7 @@ class Game:
         """Begin or restart a run without opening a new window."""
         self._clear_actors()
         self.growth = Growth()
-        self.cards = []
+        self._drop_cards()
         self.shake = 0.0
         self.camera.shake_x = self.camera.shake_y = 0.0
         self.player.reset()
@@ -614,21 +614,22 @@ class Game:
             )
             for i, upgrade in enumerate(offer)
         ]
+        self.app.add(*(card.area for card in self.cards))
         self.offered_at = self.clock
         self.state = "upgrade"
         self._refresh_hud()
 
     def _choose_upgrade(self) -> None:
-        mouse = self.app.mouse
-        for card in self.cards:
-            card.hovered = card.contains(mouse.x, mouse.y)
         if self.clock - self.offered_at < CHOICE_DELAY:
             return
         for card, upgrade in zip(self.cards, self.growth.offer, strict=True):
-            clicked = card.hovered and mouse.was_pressed("left")
-            if clicked or self.app.keyboard.was_pressed(card.key):
+            if card.area.was_pressed() or self.app.keyboard.was_pressed(card.key):
                 self._take_upgrade(upgrade)
                 return
+
+    def _drop_cards(self) -> None:
+        self.app.remove(*(card.area for card in self.cards))
+        self.cards = []
 
     def _take_upgrade(self, upgrade: Upgrade) -> None:
         stats = self.player.stats
@@ -639,7 +640,7 @@ class Game:
         x, y = self.player.body.x, self.player.body.y
         self.popups.append(Popup(x, y - 40, upgrade.name, TEAL))
         self.flashes.append(Flash(x, y, 90, TEAL, 0.35))
-        self.cards = []
+        self._drop_cards()
         self.state = "playing"
         self._refresh_hud()
 

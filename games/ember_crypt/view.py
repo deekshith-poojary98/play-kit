@@ -152,6 +152,8 @@ class View:
         self.star = 0
         self.textures = {letter: strips(f"wall_{name}") for letter, name in WALLS.items()}
         self.textures["X"] = strips("wall_portal")
+        size = FLOOR_COLUMNS, FLOOR_ROWS * 2
+        self.ground = pk.Image.from_bytes(bytes(size[0] * size[1] * 4), *size)
 
     # Effects -------------------------------------------------------------------------------
 
@@ -353,9 +355,9 @@ class View:
             upper.append(array("I", [ceiling[s] for s in spots]))
         rows = b"".join(line.tobytes() for line in (*reversed(upper), *lower))
         high = FLOOR_ROWS * 2
-        image = pk.Image.from_bytes(rows, wide, high)
+        self.ground.update(rows)
         canvas.image(
-            image, WIDTH / 2, horizon, width=WIDTH, height=high * FLOOR_PIXEL, smooth=False
+            self.ground, WIDTH / 2, horizon, width=WIDTH, height=high * FLOOR_PIXEL, smooth=False
         )
         full = HEIGHT + SHAKE_ROOM * 2
         dim = 0.55 if self.flash > 0 else 1.0

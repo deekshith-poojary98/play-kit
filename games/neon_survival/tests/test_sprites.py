@@ -38,7 +38,7 @@ def test_actors_change_frames_as_they_move() -> None:
         enemy.health = 10_000
     seen: dict[str, set[str]] = {}
     for _ in range(200):
-        run_headless(app, frames=1, events={0: [key_down("right")]})
+        run_headless(app, frames=1, events={0: [key_down("right")]}, draw=False)
         for actor in (game.player, *enemies):
             seen.setdefault(getattr(actor, "kind", "player"), set()).add(actor._frame())
     assert {"walk0", "walk1", "walk2", "walk3"} <= seen["player"] & seen["chaser"] & seen["runner"]

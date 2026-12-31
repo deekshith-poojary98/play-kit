@@ -33,12 +33,12 @@ Each item ships with tests on both renderers, docs, and an example.
 2. **Images and sprites**: done. `pk.load_image(path)`, `pk.Image`, and
    `pk.Sprite`. A sprite is a `Visual` (position, rotation, opacity, contains).
    An image is pixels; draw it with `canvas.image` or a sprite.
-3. **Lines and polygons**: `pk.Line`, `pk.Polygon` and canvas equivalents.
+3. **Lines and polygons**: `pk.Line` and `canvas.line` are done. `pk.Polygon` is not.
 4. **Event callbacks**: `@app.on_key_press`, `@app.on_mouse_press`, etc.,
    alongside the existing polling API.
 5. **Scenes with behaviour**: per-scene `on_update`/`on_draw`, transitions.
 6. **Window options**: resizable, fullscreen. (HiDPI with logical pixels and vsync were done in Phase 2.6 and are verified on macOS only.)
-7. **Audio**: sound effects and music with volume control.
+7. **Audio**: done for 0.2.0. Sound effects and music with volume control.
 8. **Screenshots**: `app.screenshot(path)` on both renderers.
 9. **Tutorials**: game-development tutorial (a complete small game).
 
@@ -49,9 +49,20 @@ Sprites at 100 / 1,000 / 5,000 / 10,000, particle counts, windowed
 frame-time percentiles, CPU and memory over time, on macOS, Windows and Linux.
 Optimise only where these show a problem.
 
+### Also done for 0.2.0
+
+Building four games in `games/` showed that these were needed first:
+- Mouse lock, mouse movement, and hiding the pointer
+- Fixed updates (`@app.on_fixed_update`)
+- Custom fonts, from files and from pictures
+- Brightness and flashes, images with changing pixels, and anchors
+- A camera, groups, and canvas layers
+- Sounds and music
+- Clickable areas, faster drawing of many different images, and headless runs that do not draw
+
 ## After 0.1 (direction, not commitment)
 - Collision helpers (`overlaps`, groups) with spatial partitioning when needed
-- Camera transforms and clipping
+- Clipping
 - Particles
 - A wgpu (Metal / Vulkan / Direct3D 12) renderer, motivated by macOS OpenGL
   deprecation

@@ -99,6 +99,12 @@ def main() -> None:
         ("2k animated scale", "cpu", sprites(2_000, image), True),
         ("10k animated scale", "gpu", sprites(10_000, image), True),
     ]
+    several = [atlas() for _ in range(8)]
+    swapped = sprites(10_000, image)
+    for i, sprite in enumerate(swapped):
+        assert isinstance(sprite, pk.Sprite)
+        sprite.image = several[i % len(several)]
+    rows.append(("10k from 8 images", "gpu", swapped, False))
     mixed: list[pk.Visual] = []
     for sprite in sprites(5_000, image):
         mixed.append(sprite)

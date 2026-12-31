@@ -12,7 +12,9 @@ app.start()
 """
 
 from .app import Application, create_app
+from .camera import Camera
 from .canvas import Canvas
+from .click import ClickArea
 from .color import Color, ColorLike
 from .display import DisplayInfo
 from .errors import (
@@ -23,13 +25,16 @@ from .errors import (
     LifecycleError,
     PlayKitError,
     ResourceError,
+    SoundUnavailableWarning,
 )
+from .group import Group
 from .images import Image, Sprite, load_image
 from .input import Keyboard, Mouse
-from .objects import Circle, Rectangle, Shape, Visual
+from .objects import Circle, Line, Rectangle, Shape, Visual
 from .rendering.backend import BackendInfo
 from .scene import Scene
-from .text import Text
+from .sound import Music, Playback, Sound, load_sound
+from .text import Font, Text, load_font
 from .timing import Frame
 
 __version__ = "0.1.0"
@@ -39,27 +44,38 @@ __all__ = [
     "BackendError",
     "BackendFallbackWarning",
     "BackendInfo",
+    "Camera",
     "Canvas",
     "Circle",
+    "ClickArea",
     "Color",
     "ColorError",
     "ColorLike",
     "DisplayInfo",
+    "Font",
     "Frame",
+    "Group",
     "Image",
     "InputError",
     "Keyboard",
     "LifecycleError",
+    "Line",
     "Mouse",
+    "Music",
     "PlayKitError",
+    "Playback",
     "Rectangle",
     "ResourceError",
     "Scene",
     "Shape",
+    "Sound",
+    "SoundUnavailableWarning",
     "Sprite",
     "Text",
     "Visual",
     "__version__",
     "create_app",
+    "load_font",
     "load_image",
+    "load_sound",
 ]

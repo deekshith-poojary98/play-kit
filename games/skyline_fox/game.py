@@ -47,14 +47,14 @@ class Game:
         self._owed = 0.0
         self._jump_pressed = False
         self.sim = Sim(load_level(0))
-        self.view = View(self.sim)
+        self.view = View(self.sim, self.app.camera)
 
     def start_level(
         self, number: int, lives: int = START_LIVES, score: int = 0, coins: int = 0
     ) -> None:
         self.number = number
         self.sim = Sim(load_level(number), lives, score, coins)
-        self.view = View(self.sim)
+        self.view = View(self.sim, self.app.camera)
         self._owed = 0.0
         self._go("intro")
 
@@ -149,11 +149,16 @@ class Game:
     # Drawing -------------------------------------------------------------------------------
 
     def draw(self, canvas: pk.Canvas) -> None:
-        brush = Brush(canvas)
+        if self.state not in {"title", "finished"}:
+            self.view.draw(canvas)
+        with canvas.layer(scroll=0):
+            self._draw_front(Brush(canvas))
+
+    def _draw_front(self, brush: Brush) -> None:
+        """Everything that the camera does not move."""
         if self.state in {"title", "finished"}:
             self._draw_title(brush)
             return
-        self.view.draw(brush)
         draw_hud(brush, self.sim)
         if self.state == "intro":
             self._draw_intro(brush)

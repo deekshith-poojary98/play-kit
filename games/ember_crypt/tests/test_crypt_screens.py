@@ -16,15 +16,7 @@ from storage import load_reached, save_reached
 from view import View, atlas
 
 import play_kit as pk
-from play_kit.testing import (
-    HeadlessResult,
-    key_down,
-    key_up,
-    mouse_down,
-    mouse_move,
-    mouse_up,
-    run_headless,
-)
+from play_kit.testing import HeadlessResult, key_down, key_up, mouse_move_by, run_headless
 
 
 def run(app: pk.Application, frames: int = 2, *keys: str, hold: bool = False) -> HeadlessResult:
@@ -57,32 +49,33 @@ def test_walking_and_turning(built: tuple[pk.Application, Game]) -> None:
     assert game.sim.player.angle != angle
 
 
-def test_the_mouse_turns_and_stops_at_the_side(built: tuple[pk.Application, Game]) -> None:
-    app, game = built
-    game.begin(0)
-    game.sim.player.angle = 1.0
-    moves = {0: [mouse_move(1000, 300)], 2: [mouse_move(1279, 300)]}
-    run_headless(app, frames=4, dt=1 / 60, events=moves)
-    turned = game.sim.player.angle
-    assert turned == pytest.approx(1.0 + 279 * math.tau / 1280)
-    run(app, 60)
-    assert game.sim.player.angle == turned
-
-
-def test_the_right_button_moves_the_pointer_without_turning(
-    built: tuple[pk.Application, Game],
+@pytest.mark.parametrize("rate", [30, 60, 240])
+def test_the_locked_mouse_turns_without_a_limit(
+    built: tuple[pk.Application, Game], rate: int
 ) -> None:
     app, game = built
     game.begin(0)
-    angle = game.sim.player.angle
-    moves = {
-        0: [mouse_move(1270, 300)],
-        2: [mouse_down(1270, 300, "right")],
-        4: [mouse_move(300, 300)],
-        6: [mouse_up(300, 300, "right")],
-    }
-    run_headless(app, frames=10, dt=1 / 60, events=moves)
-    assert game.sim.player.angle == angle
+    game.sim.player.angle = 0.0
+    events = {i: [mouse_move_by(100, 5)] for i in range(10)}
+    run_headless(app, frames=20, dt=1 / rate, events=events)
+    turned = game.sim.player.angle
+    assert turned == pytest.approx(1000 * crypt.MOUSE_TURN)
+    run(app, 30)
+    assert game.sim.player.angle == turned
+
+
+def test_the_mouse_is_locked_only_while_playing(built: tuple[pk.Application, Game]) -> None:
+    app, game = built
+    assert not app.mouse.locked
+    run(app, 2, "enter")
+    assert app.mouse.locked
+    run(app, 2, "escape")
+    assert (game.state, app.mouse.locked) == ("paused", False)
+    run(app, 2, "enter")
+    assert app.mouse.locked
+    game.sim._hurt_player(999, 0, 0)
+    run(app, 2)
+    assert (game.state, app.mouse.locked) == ("dead", False)
 
 
 def test_pause_stops_time(built: tuple[pk.Application, Game]) -> None:
@@ -176,7 +169,7 @@ def test_walls_hide_enemies(built: tuple[pk.Application, Game]) -> None:
     sim.items.clear()
     p = sim.player
     wall = sim.cast(p.x, p.y, p.angle).distance
-    game._play = lambda dt: None  # type: ignore[method-assign]
+    game._play = lambda: None  # type: ignore[method-assign]
     clock = game.clock
     empty = run(app, 1).pixels
 

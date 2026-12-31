@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.2.0 - in development
+
+### Added
+
+- `app.mouse.locked` hides the pointer and holds it in the window. `app.mouse.dx` and
+  `app.mouse.dy` report movement since the last frame, and `app.mouse.visible` hides
+  the pointer without locking it. `play_kit.testing.mouse_move_by` scripts a locked
+  mouse.
+- `@app.on_fixed_update` runs at a constant rate, set by `fixed_rate` (default 60),
+  whatever the frame rate. A key press or mouse movement reaches exactly one call.
+  `app.fixed_progress` helps to draw smoothly between calls.
+- `pk.Line` and `canvas.line` draw straight lines between two points.
+- `pk.load_font` loads TrueType and OpenType files, and `pk.Font.from_image` makes a font
+  from a picture of letters. `pk.Text` and `canvas.text` accept them as `font`.
+- `brightness` on sprites and `canvas.image` can make a picture brighter than it is.
+  `flash` and `flash_color` blend it toward one color, for hits.
+- `image.update` replaces an image's pixels.
+- `anchor` on `canvas.image`, `canvas.rectangle`, and `canvas.text` places a drawing by a
+  corner or an edge.
+- `app.camera` shows a part of a world larger than the window. It has a position, `zoom`,
+  and `bounds`, can `follow` an object and `shake`, and converts positions with
+  `to_world` and `to_screen`. Objects out of view are skipped once the camera has moved.
+- `pk.Group` moves, turns, scales, fades, and hides several objects as one. Its `scroll`
+  keeps a score on screen or makes scenery look far away.
+- `with canvas.layer(...)` puts canvas drawings between objects, or fixes them on screen.
+- `pk.load_sound` and `pk.Sound.from_samples` make sounds that can play over each other,
+  with volume, pan, loops, and fades. `play` returns a `pk.Playback` to control one of them.
+- `app.music` streams one music file at a time. `app.sound_volume` and `app.music.volume`
+  set how loud everything is.
+- Without a sound device, programs warn once and run on in silence. Headless runs are silent
+  and list what was played in `result.sounds`.
+- `pk.ClickArea` is a rectangle that knows when the mouse is over it, holds it, or clicks
+  it. Only the area on top gets the mouse. It works in groups and with the camera.
+- `run_headless(..., draw=False)` runs a program without painting anything, for fast tests of
+  what it does.
+- Examples `09_fixed_update_and_mouse_lock.py`, `10_picture_effects.py`,
+  `11_camera_and_groups.py`, `12_sounds.py`, and `13_buttons_and_clicks.py`.
+
+### Changed
+
+- The GPU renderer draws sprites with different images together. On an Apple M4, painting
+  1,000 sprites that take turns between 8 images went from 3.4 ms to 0.8 ms.
+
+### Fixed
+
+- On a high-density display, text could come out at the wrong size. Size 30 was drawn
+  twice as large if size 60 had been measured before the window opened.
+
 ## 0.1.0 - 2026-12-30
 
 First public release.

@@ -34,7 +34,7 @@ def test_keys_move_the_fox_and_the_camera_follows() -> None:
     start = game.sim.player.x
     run_headless(app, frames=90, events={0: [key_down("right")]})
     assert game.sim.player.x > start + 100
-    assert game.view.cam_x > 0
+    assert app.camera.left > 0
 
 
 def test_a_quick_tap_always_jumps() -> None:
@@ -121,7 +121,7 @@ def test_every_part_of_every_level_draws(number: int) -> None:
     game.state = "paused"
     width = game.sim.level.width
     for x in range(0, width - VIEW_WIDTH + 1, VIEW_WIDTH):
-        game.view.cam_x = x
+        app.camera.x = x + VIEW_WIDTH / 2
         result = run_headless(app, frames=1)
     assert (result.width, result.height) == (VIEW_WIDTH * ZOOM, VIEW_HEIGHT * ZOOM)
 
@@ -142,7 +142,7 @@ def test_every_event_and_state_has_a_picture() -> None:
 def test_no_sky_shows_between_the_city_and_the_park() -> None:
     app, game = playing()
     game.state = "paused"
-    game.view.cam_y = 0.0  # as high as the camera goes
+    app.camera.y = 0.0  # as high as the camera goes
     result = run_headless(app, frames=1)
     # The seam is 111 down, lowered by the camera. The panel darkens the sky evenly.
     lift = game.sim.level.height - CELLAR - VIEW_HEIGHT

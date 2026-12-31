@@ -567,3 +567,48 @@ def test_an_explicit_gpu_request_that_fails_raises_instead_of_falling_back(
     with pytest.raises(pk.BackendError, match="simulated driver failure"):
         make_app("gpu").start()
     ensure_available()
+
+
+# Mouse lock --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_locking_the_mouse_in_a_real_window(backend: str) -> None:
+    app = make_app(backend)
+    stop_after(app)
+    seen: dict[str, object] = {}
+
+    def native() -> tuple[bool, bool]:
+        return pygame.mouse.get_relative_mode(), pygame.mouse.get_visible()
+
+    def move() -> None:
+        seen["locked"] = native()
+        post(pygame.MOUSEMOTION, pos=(80, 60), rel=(500, -20), buttons=(0, 0, 0))
+
+    def check() -> None:
+        # The person at the computer may move the mouse too, so allow for some more.
+        seen["dx"] = app.mouse.dx
+        app.mouse.locked = False
+
+    def hide() -> None:
+        seen["unlocked"] = native()
+        app.mouse.visible = False
+
+    script(
+        app,
+        {
+            1: lambda: setattr(app.mouse, "locked", True),
+            3: move,
+            4: check,
+            6: hide,
+            8: lambda: seen.update(hidden=native()),
+        },
+        last=9,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        app.start()
+    assert seen["locked"] == (True, False)
+    assert seen["dx"] == pytest.approx(500, abs=200)
+    assert seen["unlocked"] == (False, True)
+    assert seen["hidden"] == (False, False)

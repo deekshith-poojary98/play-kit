@@ -218,6 +218,8 @@ pip install play-kit-2d
 
 - [Getting started](getting-started.md): install, draw, animate, interact, images, test
 - [Images and sprites](images-and-sprites.md): load, draw, and move images
+- [Camera, groups, and layers](camera-and-groups.md): worlds larger than the window
+- [Sound and music](sound.md): effects, music, and volume
 - [Text](text.md): labels, scores, and HUD text
 - [API reference](api.md): public names and defaults
 - [Troubleshooting](troubleshooting.md)

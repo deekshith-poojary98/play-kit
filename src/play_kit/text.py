@@ -1,20 +1,29 @@
-"""Text objects and the default-font glyph atlas.
+"""Text objects, fonts, and their glyph atlases.
 
-Glyphs are rasterized once per pixel size and packed into a shared atlas.
+Glyphs are rasterized once per font and pixel size and packed into a shared atlas.
 Drawing a string then emits one image quad per character. Changing the text
 does not rebuild the application or the atlas.
+
+A `Font` is the default font, a font file, or a picture of letters. Each of them
+hands out a `_Face` for a text size: something with glyphs, measured in the pixels of
+its picture, and the size of such a pixel on the canvas.
 """
 
 from __future__ import annotations
 
+import io
 import math
+import os
+from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from .color import Color, ColorLike
-from .objects import Visual, _size
+from .errors import ResourceError
+from .images import Image, _missing, _whole
+from .objects import Visual, _flag, _number, _shown, _size
 from .rendering.drawlist import DrawList
-from .rendering.resources import MAX_IMAGE_SIZE, ImageData
+from .rendering.resources import MAX_IMAGE_SIZE, ImageData, file_identity
 
 DEFAULT_SIZE = 24.0
 _ATLAS_START = 256
@@ -22,34 +31,59 @@ _PADDING = 1
 _PRINTABLE = frozenset(chr(code) for code in range(32, 127))
 _ALIGNMENTS = frozenset({"left", "center", "right"})
 
-_fonts: dict[int, Any] = {}
-# Strong cache: canvas.text() objects last one frame, and glyphs must survive that.
-_atlases: dict[int, GlyphAtlas] = {}
+# Strong cache: canvas.text(font="...") objects last one frame, and a font must survive that.
+_files: dict[Hashable, Font] = {}
 
 
 @dataclass(frozen=True, slots=True)
 class _Glyph:
+    """One letter of an atlas, measured in the pixels of its picture.
+
+    Sizes on the canvas depend on the display too, so they are worked out by each text:
+    size 30 at two pixels per unit and size 60 at one share this glyph.
+    """
+
     advance: float
-    width: float
-    height: float
-    left: float
-    top: float
+    width: int
+    height: int
     source: tuple[float, float, float, float]
 
 
 @dataclass(frozen=True, slots=True)
 class _Placement:
-    glyph: _Glyph
+    source: tuple[float, float, float, float]
     x: float
     y: float
+    width: float
+    height: float
+
+
+class _Glyphs(Protocol):
+    @property
+    def data(self) -> ImageData: ...
+
+    def glyph(self, character: str) -> _Glyph: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _Face:
+    """A font at one text size."""
+
+    glyphs: _Glyphs
+    line_height: float
+    """In pixels of the glyphs, like everything about them."""
+    unit: float
+    """Size of one such pixel on the canvas."""
 
 
 class GlyphAtlas:
-    """Packed glyphs for one physical pixel size. Shared by every text of that size."""
+    """Packed glyphs of one font at one physical pixel size. Shared by every such text."""
 
     __slots__ = (
+        "_antialias",
         "_cursor_x",
         "_cursor_y",
+        "_font",
         "_glyphs",
         "_row_height",
         "_surface",
@@ -58,10 +92,12 @@ class GlyphAtlas:
         "size",
     )
 
-    def __init__(self, pixel_size: int) -> None:
+    def __init__(self, pixel_size: int, font: Any, *, antialias: bool = True) -> None:
         from ._pygame import pygame
 
         self.pixel_size = pixel_size
+        self._font = font
+        self._antialias = antialias
         self.size = _ATLAS_START
         self._surface = pygame.Surface((self.size, self.size), pygame.SRCALPHA)
         self._glyphs: dict[str, _Glyph] = {}
@@ -70,12 +106,16 @@ class GlyphAtlas:
         self._row_height = 0
         self.data = _surface_data(self._surface)
 
-    def glyph(self, character: str, pixel_scale: float) -> _Glyph:
+    @property
+    def line_height(self) -> int:
+        return int(self._font.get_linesize())
+
+    def glyph(self, character: str) -> _Glyph:
         cached = self._glyphs.get(character)
         if cached is not None:
             return cached
-        font = _font(self.pixel_size)
-        surface = font.render(character, True, (255, 255, 255, 255))
+        font = self._font
+        surface = font.render(character, self._antialias, (255, 255, 255, 255))
         width, height = surface.get_size()
         if width < 1:
             width = 1
@@ -87,11 +127,9 @@ class GlyphAtlas:
         metrics = font.metrics(character)[0]
         advance = float(metrics[4] if metrics is not None else width)
         glyph = _Glyph(
-            advance=advance / pixel_scale,
-            width=width / pixel_scale,
-            height=height / pixel_scale,
-            left=0.0,
-            top=0.0,
+            advance=advance,
+            width=width,
+            height=height,
             source=(float(x), float(y), float(x + width), float(y + height)),
         )
         self._glyphs[character] = glyph
@@ -132,24 +170,202 @@ class GlyphAtlas:
         self.data = _surface_data(self._surface)
 
 
-def atlas_for(pixel_size: int) -> GlyphAtlas:
-    atlas = _atlases.get(pixel_size)
-    if atlas is None:
-        atlas = GlyphAtlas(pixel_size)
-        _atlases[pixel_size] = atlas
-    return atlas
+class _ImageGlyphs:
+    """Letters cut from a picture, in cells of one size."""
+
+    __slots__ = ("_advance", "_cells", "_image")
+
+    def __init__(self, image: Image, cells: dict[str, Image], advance: float) -> None:
+        self._image = image
+        self._cells = cells
+        self._advance = advance
+
+    @property
+    def data(self) -> ImageData:
+        return self._image._data
+
+    def glyph(self, character: str) -> _Glyph:
+        cell = self._cells.get(character)
+        if cell is None:  # a space without a picture
+            return _Glyph(self._advance, 0, 0, (0.0, 0.0, 0.0, 0.0))
+        return _Glyph(self._advance, cell.width, cell.height, cell._source(False, False))
 
 
-def _font(pixel_size: int) -> Any:
-    font = _fonts.get(pixel_size)
-    if font is None:
+class Font:
+    """Letters for `Text`. Create one with ``pk.load_font`` or ``pk.Font.from_image``."""
+
+    __slots__ = ("_atlases", "_cells", "_file", "_known", "_name", "_smooth", "_spacing")
+
+    _atlases: dict[int, GlyphAtlas]  # strong: glyphs must survive texts that last one frame
+    _cells: _ImageGlyphs | None
+    _file: bytes | None
+    _known: dict[str, bool]
+    _name: str
+    _smooth: bool
+    _spacing: tuple[int, float]
+
+    def __init__(self) -> None:
+        raise TypeError("Fonts are created with pk.load_font() or pk.Font.from_image().")
+
+    @classmethod
+    def _create(cls, name: str, file: bytes | None, *, smooth: bool) -> Font:
+        font = object.__new__(cls)
+        font._name = name
+        font._file = file
+        font._smooth = smooth
+        font._atlases = {}
+        font._cells = None
+        font._known = {}
+        font._spacing = (0, 0.0)
+        return font
+
+    @classmethod
+    def from_image(
+        cls,
+        image: Image,
+        characters: str,
+        width: int,
+        height: int,
+        *,
+        spacing: float = 1.0,
+        smooth: bool = False,
+    ) -> Font:
+        """A font from a picture of letters, for pixel art lettering.
+
+        The picture is a grid of cells of ``width`` x ``height`` pixels. ``characters``
+        names them from left to right, then row by row. White letters can take any color.
+        ``spacing`` is the gap after each letter, in pixels of the picture; it may be
+        negative. A space needs no cell. The text size is the height of a cell on the
+        canvas, so whole multiples of ``height`` look sharpest.
+        """
+        if not isinstance(image, Image):
+            raise TypeError(f"image must be a pk.Image, got {_shown(image)}.")
+        if not isinstance(characters, str):
+            raise TypeError(f"characters must be a string, got {_shown(characters)}.")
+        width, height = _whole("width", width), _whole("height", height)
+        if width < 1 or height < 1:
+            raise ValueError(f"Letters need a positive size, got {width}x{height}.")
+        if not characters or len(set(characters)) != len(characters) or "\n" in characters:
+            raise ValueError("characters must name every letter once, without line breaks.")
+        columns, rows = image.width // width, image.height // height
+        if len(characters) > columns * rows:
+            raise ValueError(
+                f"A {image.width}x{image.height} image has room for {columns * rows} letters "
+                f"of {width}x{height}, but characters names {len(characters)}."
+            )
+        cells = {
+            character: image.region(i % columns * width, i // columns * height, width, height)
+            for i, character in enumerate(characters)
+        }
+        font = cls._create(f"{len(characters)} letters", None, smooth=_flag("smooth", smooth))
+        gap = _number("spacing", spacing)
+        font._cells = _ImageGlyphs(image, cells, width + gap)
+        font._spacing = (height, gap)
+        font._known = {**dict.fromkeys(characters, True), " ": True}
+        return font
+
+    def _face(self, size: float, pixel_scale: float) -> _Face:
+        if self._cells is not None:
+            height, gap = self._spacing
+            return _Face(self._cells, height + gap, size / height)
+        pixel_size = _pixel_size(size, pixel_scale)
+        atlas = self._atlas(pixel_size)
+        return _Face(atlas, atlas.line_height, 1.0 / pixel_scale)
+
+    def _atlas(self, pixel_size: int) -> GlyphAtlas:
+        atlas = self._atlases.get(pixel_size)
+        if atlas is None:
+            atlas = GlyphAtlas(pixel_size, self._open(pixel_size), antialias=self._smooth)
+            self._atlases[pixel_size] = atlas
+        return atlas
+
+    def _open(self, pixel_size: int) -> Any:
         from ._pygame import pygame
 
         if not pygame.font.get_init():
             pygame.font.init()
-        font = pygame.font.Font(None, pixel_size)
-        _fonts[pixel_size] = font
+        source = None if self._file is None else io.BytesIO(self._file)
+        return pygame.font.Font(source, pixel_size)
+
+    def _has(self, character: str) -> bool:
+        """Whether the font can draw a character. The answer is kept."""
+        known = self._known.get(character)
+        if known is None:
+            if self._file is None:
+                known = self._cells is None and character in _PRINTABLE
+            else:
+                known = character.isprintable() and (
+                    character.isspace() or not self._is_placeholder(character)
+                )
+            self._known[character] = known
+        return known
+
+    def _is_placeholder(self, character: str) -> bool:
+        """Font files draw one box for everything they lack, such as this non-character."""
+        from ._pygame import pygame
+
+        font = self._open(32)
+        drawn = [
+            pygame.image.tobytes(font.render(letter, True, (255, 255, 255)), "RGBA")
+            for letter in (character, "\uffff")
+        ]
+        return drawn[0] == drawn[1]
+
+    def __repr__(self) -> str:
+        return f"Font({self._name})"
+
+
+_default = Font._create("default", None, smooth=True)
+
+
+def load_font(path: str | os.PathLike[str], *, smooth: bool = True) -> Font:
+    """Load a TrueType or OpenType font file for `Text`.
+
+    The same file gives the same `Font`, which is kept until the program ends.
+    ``smooth=False`` draws hard edges, for pixel fonts: use them at the size they were
+    drawn for, or a whole multiple of it. A missing file raises `ResourceError`, which
+    is also a `FileNotFoundError`.
+    """
+    _flag("smooth", smooth)
+    try:
+        resolved, identity = file_identity(path)
+        key = (identity, smooth)
+        font = _files.get(key)
+        if font is None:
+            font = Font._create(resolved.name, resolved.read_bytes(), smooth=smooth)
+            _check_font_file(font, path)
+            _files[key] = font
+    except FileNotFoundError:
+        raise _missing("font", path) from None
+    except OSError as exc:
+        raise ResourceError(f"Could not read font {os.fspath(path)}: {exc}") from exc
     return font
+
+
+def _check_font_file(font: Font, path: str | os.PathLike[str]) -> None:
+    from ._pygame import pygame
+
+    try:
+        # pygame opens files that are no font without complaint, and crashes the program
+        # when asked for their line height. Measuring a letter raises an error instead.
+        font._open(16).size("A")
+    except (pygame.error, ValueError) as exc:
+        raise ResourceError(f"Could not load font {os.fspath(path)}: {exc}") from exc
+
+
+def _as_font(value: Font | str | os.PathLike[str] | None) -> Font:
+    if value is None:
+        return _default
+    if isinstance(value, Font):
+        return value
+    if isinstance(value, (str, os.PathLike)):
+        return load_font(value)
+    raise TypeError(f"font must be a pk.Font, a path, or None, got {_shown(value)}.")
+
+
+def atlas_for(pixel_size: int) -> GlyphAtlas:
+    """The default font's atlas for one physical pixel size."""
+    return _default._atlas(pixel_size)
 
 
 def _blank(width: int, height: int) -> Any:
@@ -171,22 +387,18 @@ def _pixel_size(size: float, pixel_scale: float) -> int:
     return max(1, round(size * pixel_scale))
 
 
-def _snap(center: float, size: float, pixel_scale: float) -> float:
-    """Place an unrotated glyph on the same physical pixel grid the CPU renderer uses."""
-    physical = size * pixel_scale
-    left = math.floor(center * pixel_scale - physical / 2 + 0.5)
-    return (left + physical / 2) / pixel_scale
-
-
-def _validate_text(value: object) -> str:
+def _validate_text(value: object, font: Font) -> str:
     if not isinstance(value, str):
         raise TypeError(f"text must be a string, got {value!r}.")
+    known = font._known
     for character in value:
-        if character != "\n" and character not in _PRINTABLE:
-            raise ValueError(
-                f"Text supports Basic Latin characters, digits, spaces and punctuation; "
-                f"got {character!r}."
-            )
+        if not known.get(character) and character != "\n" and not font._has(character):
+            if font is _default:
+                raise ValueError(
+                    f"Text supports Basic Latin characters, digits, spaces and punctuation; "
+                    f"got {character!r}. Load a font file with pk.load_font() for others."
+                )
+            raise ValueError(f"{font!r} has no letter {character!r}.")
     return value
 
 
@@ -197,12 +409,13 @@ def _align(value: object) -> str:
 
 
 class Text(Visual):
-    """A string drawn with the default font, centered on ``(x, y)``."""
+    """A string, centered on ``(x, y)``. ``font`` is a `Font`, a font file, or None."""
 
     __slots__ = (
         "_align",
-        "_atlas",
         "_color",
+        "_face",
+        "_font",
         "_height",
         "_layout",
         "_layout_key",
@@ -219,6 +432,7 @@ class Text(Visual):
         y: float = 0.0,
         *,
         size: float = DEFAULT_SIZE,
+        font: Font | str | os.PathLike[str] | None = None,
         color: ColorLike = "white",
         align: str = "center",
         rotation: float = 0.0,
@@ -227,12 +441,13 @@ class Text(Visual):
         layer: int = 0,
     ) -> None:
         super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
-        self._text = _validate_text(text)
+        self._font = _as_font(font)
+        self._text = _validate_text(text, self._font)
         self._size = _positive_size(size)
         self._color = Color.parse(color)
         self._align = _align(align)
         self._pixel_scale = 1.0
-        self._atlas: GlyphAtlas | None = None
+        self._face: _Face | None = None
         self._layout: tuple[_Placement, ...] = ()
         self._layout_key: tuple[object, ...] | None = None
         self._width = 0.0
@@ -245,7 +460,18 @@ class Text(Visual):
 
     @text.setter
     def text(self, value: str) -> None:
-        self._text = _validate_text(value)
+        self._text = _validate_text(value, self._font)
+        self._layout_key = None
+
+    @property
+    def font(self) -> Font:
+        return self._font
+
+    @font.setter
+    def font(self, value: Font | str | os.PathLike[str] | None) -> None:
+        font = _as_font(value)
+        _validate_text(self._text, font)
+        self._font = font
         self._layout_key = None
 
     @property
@@ -289,69 +515,64 @@ class Text(Visual):
         return abs(lx) <= self.width / 2 and abs(ly) <= self.height / 2
 
     def _emit(self, draw_list: DrawList) -> None:
-        scale = draw_list.pixel_scale
-        self._ensure_layout(scale)
-        atlas = self._atlas
-        if atlas is None or not self._layout:
+        self._ensure_layout(draw_list.pixel_scale * draw_list.text_detail)
+        if self._face is None or not self._layout:
             return
+        data, smooth = self._face.glyphs.data, self._font._smooth
         angle = math.radians(self._rotation)
         cosine, sine = math.cos(angle), math.sin(angle)
         for placement in self._layout:
-            local_x = placement.x - self._width / 2 + placement.glyph.width / 2
-            local_y = placement.y - self._height / 2 + placement.glyph.height / 2
+            width, height = placement.width, placement.height
+            local_x = placement.x - self._width / 2 + width / 2
+            local_y = placement.y - self._height / 2 + height / 2
             if self._rotation:
                 draw_x = self._x + local_x * cosine - local_y * sine
                 draw_y = self._y + local_x * sine + local_y * cosine
             else:
-                draw_x = _snap(self._x + local_x, placement.glyph.width, scale)
-                draw_y = _snap(self._y + local_y, placement.glyph.height, scale)
+                draw_x, draw_y = self._x + local_x, self._y + local_y
             draw_list.add_image(
-                atlas.data,
+                data,
                 draw_x,
                 draw_y,
-                placement.glyph.width / 2,
-                placement.glyph.height / 2,
+                width / 2,
+                height / 2,
                 self._rotation,
-                placement.glyph.source,
+                placement.source,
                 self._color,
                 self._opacity,
-                True,
+                smooth,
+                crisp=True,
             )
 
     def _ensure_layout(self, pixel_scale: float) -> None:
         key = (self._text, self._size, self._align, pixel_scale)
-        if key == self._layout_key and self._atlas is not None:
+        if key == self._layout_key:
             return
-        pixel_size = _pixel_size(self._size, pixel_scale)
-        atlas = atlas_for(pixel_size)
-        font = _font(pixel_size)
-        line_height = font.get_linesize() / pixel_scale
-        lines = self._text.split("\n")
-        prepared: list[list[_Glyph]] = []
-        line_widths: list[float] = []
-        for line in lines:
-            glyphs = [atlas.glyph(character, pixel_scale) for character in line]
-            prepared.append(glyphs)
-            line_widths.append(sum(glyph.advance for glyph in glyphs))
-        width = max(line_widths, default=0.0)
-        height = line_height * max(len(lines), 1)
+        face = self._font._face(self._size, pixel_scale)
+        unit = face.unit
+        lines = [[face.glyphs.glyph(character) for character in s] for s in self._text.split("\n")]
+        widths = [sum(glyph.advance for glyph in line) for line in lines]
+        width = max(widths)
         placements: list[_Placement] = []
-        for index, glyphs in enumerate(prepared):
-            line_width = line_widths[index]
+        for index, (line, line_width) in enumerate(zip(lines, widths, strict=True)):
             if self._align == "left":
                 cursor = 0.0
             elif self._align == "right":
                 cursor = width - line_width
             else:
                 cursor = (width - line_width) / 2
-            top = index * line_height
-            for glyph in glyphs:
-                placements.append(_Placement(glyph, cursor, top))
+            top = index * face.line_height
+            for glyph in line:
+                if glyph.width:
+                    placements.append(
+                        _Placement(glyph.source, cursor * unit, top * unit,
+                                   glyph.width * unit, glyph.height * unit)
+                    )  # fmt: skip
                 cursor += glyph.advance
-        self._atlas = atlas
+        self._face = face
         self._layout = tuple(placements)
-        self._width = width
-        self._height = height
+        self._width = max(0.0, width * unit)
+        self._height = max(0.0, face.line_height * len(lines) * unit)
         self._pixel_scale = pixel_scale
         self._layout_key = key
 

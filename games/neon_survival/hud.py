@@ -28,10 +28,9 @@ class Card:
     rank: str
     x: float
     y: float
-    hovered: bool = False
 
-    def contains(self, x: float, y: float) -> bool:
-        return abs(x - self.x) <= CARD_WIDTH / 2 and abs(y - self.y) <= CARD_HEIGHT / 2
+    def __post_init__(self) -> None:
+        self.area = pk.ClickArea(self.x, self.y, CARD_WIDTH, CARD_HEIGHT)
 
 
 class Label:
@@ -171,7 +170,7 @@ class Hud:
         )
         draw_text(canvas, f"Level {level}", middle, 170, TEAL, scale=7, glow=0.9)
         for card in cards:
-            edge = GOLD if card.hovered else BLUE
+            edge = GOLD if card.area.hovered else BLUE
             canvas.rectangle(
                 card.x,
                 card.y,

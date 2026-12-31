@@ -68,6 +68,11 @@ python examples/05_images.py
 python examples/06_sprites.py
 python examples/07_catch_the_star.py
 python examples/08_text_and_hud.py
+python examples/09_fixed_update_and_mouse_lock.py
+python examples/10_picture_effects.py
+python examples/11_camera_and_groups.py
+python examples/12_sounds.py
+python examples/13_buttons_and_clicks.py
 ```
 
 ## Games
@@ -82,7 +87,8 @@ repository, not in the PyPI package, so run them from a checkout:
 | [Project Bastion](https://github.com/deekshith-poojary98/play-kit/tree/main/games/project_bastion) | Tower defense with mazes | `python games/project_bastion/game.py` |
 | [Ember Crypt](https://github.com/deekshith-poojary98/play-kit/tree/main/games/ember_crypt) | First-person shooter | `python games/ember_crypt/game.py` |
 
-Each folder has a README with the controls
+Each folder has a README with the controls. The games need the Play-Kit in this
+repository, which is newer than the one on PyPI: `pip install -e .`
 
 ## Status: 0.1.0, first public release
 
@@ -97,7 +103,12 @@ rendering with coordinates that stay in logical pixels, `app.display` (real
 size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
 a second window, and a broken pygame installation.
 
-Not yet: lines and polygons, audio, input event callbacks, resizable and
+Coming in 0.2.0, and already in this repository: straight lines, mouse lock,
+fixed updates at a constant rate, custom fonts, brightness and flash effects, images
+with changing pixels, drawing by a corner or edge, a camera, groups, canvas layers,
+sounds, music, and clickable areas.
+
+Not yet: polygons, input event callbacks, resizable and
 fullscreen windows. See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
 
 Full documentation: https://deekshith-poojary98.github.io/play-kit/
@@ -144,6 +155,8 @@ programs.
 
 - [Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/): install, draw, animate, interact, images, test
 - [Images and sprites](https://deekshith-poojary98.github.io/play-kit/images-and-sprites/): load, draw, scale, and unload images
+- [Camera, groups, and layers](https://deekshith-poojary98.github.io/play-kit/camera-and-groups/): worlds larger than the window
+- [Sound and music](https://deekshith-poojary98.github.io/play-kit/sound/): effects, music, and volume
 - [Text](https://deekshith-poojary98.github.io/play-kit/text/): labels, scores, and HUD text
 - [API reference](https://deekshith-poojary98.github.io/play-kit/api/): public names and defaults
 - [Troubleshooting](https://deekshith-poojary98.github.io/play-kit/troubleshooting/)

@@ -364,7 +364,28 @@ def test_draw_calls_break_only_where_needed(draw_calls: DrawCalls) -> None:
             dl.add_image(a if i % 2 else b, 20 + i * 30, 40, 8, 8, 0, (0, 0, 8, 8), WHITE, 1, True)
 
     render("gpu", two_images)
-    assert draw_calls.calls == [("unified", 1)] * 4
+    assert draw_calls.calls == [("mixed", 4)]
+
+    draw_calls.calls.clear()
+    many = [checker() for _ in range(17)]
+
+    def seventeen_images(dl: DrawList) -> None:
+        for i in range(40):
+            dl.add_image(many[i % 17], 20 + i * 4, 40, 8, 8, 0, (0, 0, 8, 8), WHITE, 1, True)
+
+    render("gpu", seventeen_images)
+    assert draw_calls.calls == [("mixed", 16), ("mixed", 16), ("mixed", 8)]
+
+    draw_calls.calls.clear()
+
+    def sixteen_then_one(dl: DrawList) -> None:
+        for image in many:
+            corner_image(dl, image)
+        corner_polygon(dl)
+        corner_image(dl, many[16])
+
+    render("gpu", sixteen_then_one)
+    assert draw_calls.calls == [("mixed", 16), ("unified", 1), ("polygon", 1), ("unified", 1)]
 
     draw_calls.calls.clear()
 
@@ -382,6 +403,72 @@ def test_draw_calls_break_only_where_needed(draw_calls: DrawCalls) -> None:
 def test_a_shape_only_frame_is_still_one_draw_call(draw_calls: DrawCalls) -> None:
     render("gpu", shapes)
     assert draw_calls.calls == []  # the original single-draw path, not the run path
+
+
+# Several images in one draw call ---------------------------------------------------------
+
+
+def solid(number: int) -> ImageData:
+    color = (number * 5 % 256, number * 47 % 256, 255 - number * 5, 255)
+    width = 4 + number % 5
+    return ImageData(bytes(color) * (width * 6), width, 6)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("count", [2, 15, 16, 17, 40])
+def test_every_record_reads_its_own_image(count: int) -> None:
+    images = [solid(number) for number in range(count)]
+    places = [(8 + 12 * (i % 16), 8 + 12 * (i // 16)) for i in range(120)]
+    order = [(i * 7 + i // 3) % count for i in range(120)]
+
+    def draw(dl: DrawList) -> None:
+        for i, ((x, y), number) in enumerate(zip(places, order, strict=True)):
+            if i % 11 == 5:
+                pk.Circle(x, y, 5, fill="#ff00ff")._emit(dl)
+            elif i % 13 == 7:
+                dl.add_polygon(x, y, [-5, -5, 5, -5, 0, 5], 0, BACKGROUND, None, 0, 1.0)
+            else:
+                image = images[number]
+                source = (0, 0, *image.size)
+                dl.add_image(image, x, y, 5, 5, 0, source, WHITE, 1.0, i % 2 == 0)
+
+    pixels = render("gpu", draw)
+    for i, ((x, y), number) in enumerate(zip(places, order, strict=True)):
+        at = (y * WIDTH + x) * 4
+        if i % 11 == 5:
+            assert pixels[at : at + 4] == bytes((255, 0, 255, 255))
+        elif i % 13 != 7:
+            assert pixels[at : at + 4] == images[number].pixels[:4], (i, number)
+
+
+@pytest.mark.gpu
+def test_images_can_come_change_and_go_between_mixed_frames() -> None:
+    backend = open_backend("gpu")
+    images = [solid(number) for number in range(16)]
+
+    def check() -> None:
+        dl = DrawList(viewport=(WIDTH, HEIGHT))
+        dl.reset(BACKGROUND)
+        for i, image in enumerate(images):
+            dl.add_image(image, 8 + 12 * i, 8, 5, 5, 0, (0, 0, *image.size), WHITE, 1.0, True)
+        backend.render(dl)
+        pixels = backend.read_pixels()
+        for i, image in enumerate(images):
+            at = (8 * WIDTH + 8 + 12 * i) * 4
+            assert pixels[at : at + 4] == image.pixels[:4], i
+
+    try:
+        check()
+        images[3] = solid(33)  # a new texture while all sixteen slots are in use
+        check()
+        gone = images.pop(5).id
+        gc.collect()
+        check()
+        assert gone not in backend._textures
+        images[8].release_renderer_copies()
+        check()
+    finally:
+        backend.close()
 
 
 # Textures --------------------------------------------------------------------------------

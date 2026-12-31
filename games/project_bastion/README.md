@@ -12,6 +12,9 @@ From the Play-Kit repository root, with the project virtual environment active:
 python games/project_bastion/game.py
 ```
 
+The game needs the Play-Kit in this repository, which is newer than the one on PyPI:
+`pip install -e .`
+
 The window is 1280×720.
 
 ## Controls

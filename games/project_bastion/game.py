@@ -41,8 +41,11 @@ class Game:
         self.clock = 0.0
         self.state_time = 0.0
         self.pointed = 0  # the map that the title screen highlights
+        self.areas: dict[str, pk.ClickArea] = {}
+        self._places: list[hud.Button] = []
         self.start(next(iter(MAPS)))
         self.state = "title"
+        self._place_areas()
 
     def start(self, name: str) -> None:
         self.sim = Sim(load_map(name))
@@ -69,36 +72,56 @@ class Game:
             self._update_menu()
         else:
             self._update_end(frame.dt)
+        self._place_areas()
+
+    def _place_areas(self) -> None:
+        """Put the clickable places of this screen into the scene, later ones on top."""
+        places: list[hud.Button] = []
+        if self.state == "title":
+            places = [
+                hud.Button(f"map:{i}", self._card_left(i), CARD_TOP, CARD_WIDTH, CARD_HEIGHT)
+                for i in range(len(MAPS))
+            ]
+        elif self.state == "playing":
+            places = hud.places(self.tower)
+        if places == self._places:
+            return
+        self._places = places
+        self.app.scene.clear()
+        for place in places:
+            area = self.areas.setdefault(place.action, pk.ClickArea(0, 0, 0, 0))
+            area.width, area.height = place.width * ZOOM, place.height * ZOOM
+            area.left, area.top = place.x * ZOOM, place.y * ZOOM
+            self.app.add(area)
+
+    def _hovered(self) -> str:
+        """The place under the pointer, or an empty string."""
+        return next((p.action for p in self._places if self.areas[p.action].hovered), "")
+
+    def _pressed(self) -> str:
+        return next((p.action for p in self._places if self.areas[p.action].was_pressed()), "")
 
     def _go(self, state: str) -> None:
         self.state = state
         self.state_time = 0.0
 
     def _update_title(self) -> None:
-        keys, mouse = self.app.keyboard, self.app.mouse
+        keys = self.app.keyboard
         names = list(MAPS)
         if keys.was_pressed("escape"):
             self.app.stop()
             return
         step = int(keys.was_pressed("right", "d")) - int(keys.was_pressed("left", "a"))
         self.pointed = (self.pointed + step) % len(names)
-        over = self._card_under(mouse.x / ZOOM, mouse.y / ZOOM)
-        if mouse.was_pressed("left") and over is not None:
-            self.pointed = over
-            self.start(names[over])
+        if place := self._pressed():
+            self.pointed = int(place[-1])
+            self.start(names[self.pointed])
         elif keys.was_pressed("enter", "space"):
             self.start(names[self.pointed])
         else:
             for i, name in enumerate(names):
                 if keys.was_pressed(str(i + 1)):
                     self.start(name)
-
-    def _card_under(self, x: float, y: float) -> int | None:
-        for i in range(len(MAPS)):
-            left = self._card_left(i)
-            if left <= x < left + CARD_WIDTH and CARD_TOP <= y < CARD_TOP + CARD_HEIGHT:
-                return i
-        return None
 
     @staticmethod
     def _card_left(i: int) -> float:
@@ -190,15 +213,11 @@ class Game:
         mouse, keys = self.app.mouse, self.app.keyboard
         if mouse.was_pressed("right"):
             self.building, self.tower = "", None
-        if not mouse.was_pressed("left"):
+        place = self._pressed()
+        if place != "board":
+            self.act(place)
             return
-        x, y = mouse.x / ZOOM, mouse.y / ZOOM
-        if action := hud.find(hud.buttons(self.tower), x, y):
-            self.act(action)
-            return
-        if hud.covers(self.tower, x, y):
-            return
-        cell = self._cell(x, y)
+        cell = self._cell(mouse.x / ZOOM, mouse.y / ZOOM)
         if self.building and cell not in self.sim.towers:
             self._build(cell, keep=keys.is_down("shift"))
         else:
@@ -270,12 +289,11 @@ class Game:
             self.view.draw_routes(brush)
         if active:
             self._draw_choice(brush, x, y)
-        listed = hud.buttons(self.tower)
         hud.draw_hud(
             brush,
             self.sim,
-            listed=listed,
-            near=hud.find(listed, x, y) if active else "",
+            listed=hud.buttons(self.tower),
+            near=self._hovered() if active else "",
             building=self.building,
             tower=self.tower,
             speed=self.speed,
@@ -290,7 +308,7 @@ class Game:
         if tower := self.tower:
             self.view.draw_reach(brush, tower.x, tower.y, tower.stats.reach, "white")
             brush.at("halo", tower.x + LEFT, tower.y, zoom=0.24, tint=hud.GOLD, smooth=True)
-        if not self.building or hud.covers(None, x, y):
+        if not self.building or self._hovered() != "board":
             return
         cell = self._cell(x, y)
         sample = sample_tower(self.building, cell)
@@ -346,8 +364,8 @@ class Game:
         brush.at(f"core{int(self.clock * 5) % 3}", MIDDLE, 62, zoom=2 * beat, opacity=0.55)
         brush.text("Project Bastion", MIDDLE, 46, zoom=4, align="center", tint="#ffd890")
         brush.text("Build a maze of traps and keep the core alive", MIDDLE, 92, align="center")
-        over = self._card_under(self.app.mouse.x / ZOOM, self.app.mouse.y / ZOOM)
-        chosen = self.pointed if over is None else over
+        over = self._hovered()
+        chosen = int(over[-1]) if over else self.pointed
         for i, name in enumerate(names):
             x, y = self._card_left(i), CARD_TOP
             lit = i == chosen
