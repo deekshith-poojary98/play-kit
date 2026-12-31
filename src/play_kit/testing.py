@@ -25,29 +25,49 @@ from .errors import LifecycleError
 from .events import (
     CloseRequested,
     Event,
+    GamepadConnected,
+    GamepadDisconnected,
+    GamepadDown,
+    GamepadMove,
+    GamepadUp,
     KeyDown,
     KeyUp,
     MouseDown,
     MouseMove,
     MouseMoveBy,
     MouseUp,
+    MouseWheel,
+    TextComposing,
+    TextTyped,
 )
+from .gamepad import resolve_gamepad_button
 from .input import _resolve_button, resolve_key
 from .rendering.backend import BackendInfo, BackendKind, BackendPreference, RenderBackend
 from .rendering.drawlist import DrawList
+from .rendering.layout import Layout
 from .rendering.selection import open_offscreen, validate_preference
 from .sound import Sound
 from .timing import FixedClock
 
 __all__ = [
     "HeadlessResult",
+    "compose_text",
+    "gamepad_connect",
+    "gamepad_disconnect",
+    "gamepad_down",
+    "gamepad_stick",
+    "gamepad_trigger",
+    "gamepad_up",
     "key_down",
     "key_up",
     "mouse_down",
     "mouse_move",
     "mouse_move_by",
     "mouse_up",
+    "mouse_wheel",
+    "resize_window",
     "run_headless",
+    "type_text",
 ]
 
 
@@ -130,8 +150,9 @@ def run_headless(
     window = _ScriptedWindow(frames, events or {}, (width, height), pixel_scale)
     app._run(window, capture, info, FixedClock(dt), draw=draw)
     return HeadlessResult(
-        window.presented, info, width, height, capture.pixels, pixel_scale, tuple(app._mixer.played)
-    )
+        window.presented, info, app._layout.width, app._layout.height, capture.pixels,
+        app._layout.scale, tuple(app._mixer.played),
+    )  # fmt: skip
 
 
 def key_down(key: str) -> Event:
@@ -160,6 +181,68 @@ def mouse_up(x: float, y: float, button: str = "left") -> Event:
     return MouseUp(_resolve_button(button), x, y)
 
 
+def mouse_wheel(notches: float, sideways: float = 0.0) -> Event:
+    """The wheel turning. Up, away from the player, is positive."""
+    return MouseWheel(sideways, notches)
+
+
+def type_text(text: str) -> Event:
+    """Text being typed. Key presses are separate: a real keyboard sends both."""
+    return TextTyped(text)
+
+
+def compose_text(text: str) -> Event:
+    """Unfinished text of an input method. `type_text` finishes it."""
+    return TextComposing(text)
+
+
+def gamepad_connect(pad: int = 0, name: str = "Test gamepad") -> Event:
+    """A gamepad being connected. The other gamepad events connect theirs if needed."""
+    return GamepadConnected(pad, name)
+
+
+def gamepad_disconnect(pad: int = 0) -> Event:
+    return GamepadDisconnected(pad)
+
+
+def gamepad_down(button: str, pad: int = 0) -> Event:
+    return GamepadDown(pad, resolve_gamepad_button(button))
+
+
+def gamepad_up(button: str, pad: int = 0) -> Event:
+    return GamepadUp(pad, resolve_gamepad_button(button))
+
+
+def gamepad_stick(side: str, x: float, y: float, pad: int = 0) -> list[Event]:
+    """The ``"left"`` or ``"right"`` stick moving to a position, as a list of two events."""
+    _check_side(side)
+    return [GamepadMove(pad, f"{side}_x", x), GamepadMove(pad, f"{side}_y", y)]
+
+
+def gamepad_trigger(side: str, value: float, pad: int = 0) -> Event:
+    """The ``"left"`` or ``"right"`` trigger being pulled to a value from 0 to 1."""
+    _check_side(side)
+    return GamepadMove(pad, f"{side}_trigger", value)
+
+
+def _check_side(side: str) -> None:
+    if side not in ("left", "right"):
+        raise ValueError(f"side must be 'left' or 'right', got {side!r}.")
+
+
+@dataclass(frozen=True)
+class _Resize:
+    size: tuple[int, int]
+
+
+def resize_window(width: int, height: int) -> Event:
+    """The window getting another size, in logical pixels.
+
+    Mouse positions in later events are positions in the window, as for a real one.
+    """
+    return _Resize((width, height))  # type: ignore[return-value]  # only for _ScriptedWindow
+
+
 class _ScriptedWindow:
     """Stands in for a window: replays scripted events and closes after N frames."""
 
@@ -177,14 +260,39 @@ class _ScriptedWindow:
         self._events = events
         self.pixel_size = pixel_size
         self.pixel_scale = pixel_scale
+        self.size = (round(pixel_size[0] / pixel_scale), round(pixel_size[1] / pixel_scale))
+        self.fullscreen = False
         self.presented = 0
 
     def poll_events(self) -> list[Event]:
         if self.presented >= self._frames:
             return [CloseRequested()]
-        return list(self._events.get(self.presented, ()))
+        events = []
+        for event in self._events.get(self.presented, ()):
+            if isinstance(event, _Resize):
+                self.size = event.size
+                scale = self.pixel_scale
+                self.pixel_size = (round(event.size[0] * scale), round(event.size[1] * scale))
+            else:
+                events.append(event)
+        return events
 
     def set_title(self, title: str) -> None:
+        pass
+
+    def set_icon(self, pixels: bytes, width: int, height: int) -> None:
+        pass
+
+    def set_fullscreen(self, fullscreen: bool) -> None:
+        self.fullscreen = fullscreen  # the size stays: a test chooses it with resize_window
+
+    def minimize(self) -> None:
+        pass
+
+    def maximize(self) -> None:
+        pass
+
+    def rumble(self, pad: int, strength: float, seconds: float) -> None:
         pass
 
     def set_pointer(self, *, locked: bool, visible: bool) -> None:
@@ -208,6 +316,9 @@ class _NoRenderer:
     def render(self, draw_list: DrawList) -> None:
         pass
 
+    def resize(self, layout: Layout) -> None:
+        pass
+
     def read_pixels(self) -> bytes:
         return b""
 
@@ -228,6 +339,9 @@ class _CapturingRenderer:
 
     def render(self, draw_list: DrawList) -> None:
         self._inner.render(draw_list)
+
+    def resize(self, layout: Layout) -> None:
+        self._inner.resize(layout)
 
     def read_pixels(self) -> bytes:
         return self._inner.read_pixels()

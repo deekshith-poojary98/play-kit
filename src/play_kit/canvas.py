@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 
 from .color import Color, ColorLike
 from .errors import LifecycleError, did_you_mean
-from .group import _scroll
+from .group import _clip, _scroll
 from .images import Image, Sprite
 from .objects import (
     DEFAULT_FILL,
@@ -22,6 +22,7 @@ from .objects import (
     _layer,
 )
 from .rendering.drawlist import DrawList
+from .shapes import Arc, Curve, Ellipse, Point, Polygon
 from .text import DEFAULT_SIZE, Font, Text
 
 _ANCHORS = {
@@ -98,6 +99,20 @@ class Canvas:
             draw_list.set_layer(before)
             draw_list.scroll = scroll_before
 
+    @contextmanager
+    def clip(self, x: float, y: float, width: float, height: float) -> Iterator[None]:
+        """Draw only inside a rectangle, in a ``with`` block. ``(x, y)`` is its center.
+
+        Whatever reaches out of it is cut off there. Blocks can be nested: only what is
+        inside all of them shows.
+        """
+        self._check_active()
+        before = self._draw_list.enter_clip(*_clip((x, y, width, height)))
+        try:
+            yield
+        finally:
+            self._draw_list.leave_clip(before)
+
     def circle(
         self,
         x: float,
@@ -127,6 +142,7 @@ class Canvas:
         fill: ColorLike | None = DEFAULT_FILL,
         outline: ColorLike | None = None,
         outline_width: float = DEFAULT_OUTLINE_WIDTH,
+        corner_radius: float = 0.0,
         rotation: float = 0.0,
         opacity: float = 1.0,
         anchor: str = "center",
@@ -135,12 +151,92 @@ class Canvas:
         self._check_active()
         shape = Rectangle(
             x, y, width, height, fill=fill, outline=outline, outline_width=outline_width,
+            corner_radius=corner_radius, rotation=rotation, opacity=opacity,
+        )  # fmt: skip
+        if anchor != "center":
+            _anchored(shape, anchor)
+        shape._emit(self._draw_list)
+        return shape
+
+    def ellipse(
+        self,
+        x: float,
+        y: float,
+        width: float = 60.0,
+        height: float = 40.0,
+        *,
+        fill: ColorLike | None = DEFAULT_FILL,
+        outline: ColorLike | None = None,
+        outline_width: float = DEFAULT_OUTLINE_WIDTH,
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+        anchor: str = "center",
+    ) -> Ellipse:
+        """Draw an ellipse for this frame. ``(x, y)`` is its center, or its ``anchor``."""
+        self._check_active()
+        shape = Ellipse(
+            x, y, width, height, fill=fill, outline=outline, outline_width=outline_width,
             rotation=rotation, opacity=opacity,
         )  # fmt: skip
         if anchor != "center":
             _anchored(shape, anchor)
         shape._emit(self._draw_list)
         return shape
+
+    def polygon(
+        self,
+        points: Iterable[Point],
+        *,
+        fill: ColorLike | None = DEFAULT_FILL,
+        outline: ColorLike | None = None,
+        outline_width: float = DEFAULT_OUTLINE_WIDTH,
+        rotation: float = 0.0,
+        opacity: float = 1.0,
+    ) -> Polygon:
+        """Draw a shape with straight edges between ``points``, a list of ``(x, y)`` pairs."""
+        self._check_active()
+        shape = Polygon(
+            points, fill=fill, outline=outline, outline_width=outline_width,
+            rotation=rotation, opacity=opacity,
+        )  # fmt: skip
+        shape._emit(self._draw_list)
+        return shape
+
+    def arc(
+        self,
+        x: float,
+        y: float,
+        radius: float = 20.0,
+        start: float = 0.0,
+        end: float = 90.0,
+        *,
+        thickness: float | None = DEFAULT_THICKNESS,
+        color: ColorLike = "white",
+        opacity: float = 1.0,
+    ) -> Arc:
+        """Draw part of a ring around ``(x, y)``, clockwise from one angle to another.
+
+        0 degrees points right and 90 down. ``thickness=None`` makes a slice of a disk.
+        """
+        self._check_active()
+        arc = Arc(x, y, radius, start, end, thickness=thickness, color=color, opacity=opacity)
+        arc._emit(self._draw_list)
+        return arc
+
+    def curve(
+        self,
+        points: Iterable[Point],
+        *,
+        smooth: bool = True,
+        thickness: float = DEFAULT_THICKNESS,
+        color: ColorLike = "white",
+        opacity: float = 1.0,
+    ) -> Curve:
+        """Draw a line through all ``points``, bending smoothly, or straight between them."""
+        self._check_active()
+        curve = Curve(points, smooth=smooth, thickness=thickness, color=color, opacity=opacity)
+        curve._emit(self._draw_list)
+        return curve
 
     def line(
         self,

@@ -56,6 +56,13 @@ class Camera:
         self._shake_size = self._shake_for = self._shake_left = 0.0
         self._shake_x = self._shake_y = 0.0
 
+    def _resize(self, view_width: float, view_height: float) -> None:
+        """The canvas has a new size. A camera that nobody moved stays where it was: the top
+        left corner of the world in the corner of the window."""
+        if (self._x, self._y) == (self._view_width / 2, self._view_height / 2):
+            self._x, self._y = view_width / 2, view_height / 2
+        self._view_width, self._view_height = view_width, view_height
+
     # Place ----------------------------------------------------------------------
 
     @property

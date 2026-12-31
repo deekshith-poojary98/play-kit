@@ -16,9 +16,13 @@ from ..events import (
     MouseMove,
     MouseMoveBy,
     MouseUp,
+    MouseWheel,
+    TextComposing,
+    TextTyped,
 )
 from ..input import KEY_NAMES
 from . import _sdl_native
+from .sdl_gamepads import SDLGamepads
 
 _SPECIAL_KEYS = {
     "space": pygame.K_SPACE, "enter": pygame.K_RETURN, "escape": pygame.K_ESCAPE,
@@ -83,7 +87,15 @@ class SDLWindow:
     """
 
     def __init__(
-        self, width: int, height: int, title: str, *, opengl: bool, vsync: bool = False
+        self,
+        width: int,
+        height: int,
+        title: str,
+        *,
+        opengl: bool,
+        vsync: bool = False,
+        resizable: bool = False,
+        fullscreen: bool = False,
     ) -> None:
         ensure_available()
         global _active
@@ -92,9 +104,12 @@ class SDLWindow:
         """True only when the driver confirmed that presenting waits for the display."""
         self.refresh_rate: float | None = None
         self.pixel_size = (width, height)
-        self._size = (width, height)
+        self.size = (width, height)
         self._open = False
-        self._surface: pygame.Surface | None = None
+        self._opengl = opengl
+        self._fullscreen = False
+        self._native: _sdl_native.NativeSDL | None = None
+        self._gamepads: SDLGamepads | None = None
         self._window: pygame.Window | None = None
         self._locked = False
         pygame.display.init()
@@ -108,11 +123,16 @@ class SDLWindow:
                 pygame.GL_CONTEXT_FLAGS, pygame.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG
             )
         try:
-            self._window = pygame.Window(title, (width, height), opengl=opengl, allow_high_dpi=True)
+            self._window = pygame.Window(
+                title, (width, height), opengl=opengl, allow_high_dpi=True, resizable=resizable
+            )
+            if fullscreen:
+                self.set_fullscreen(True)
             if not opengl:
-                self._surface = self._window.get_surface()
-                self.pixel_size = self._surface.get_size()
+                self.pixel_size = self.surface.get_size()
             self._configure_display(vsync=vsync, opengl=opengl)
+            self.size = self._window.size
+            self._gamepads = SDLGamepads()
         except Exception as exc:
             self._destroy()
             kind = "an OpenGL 3.3" if opengl else "a"
@@ -122,7 +142,7 @@ class SDLWindow:
 
     def _configure_display(self, *, vsync: bool, opengl: bool) -> None:
         assert self._window is not None
-        native = _sdl_native.load(self._window.id)
+        native = self._native = _sdl_native.load(self._window.id)
         if opengl and native is not None:
             version = native.opengl_version()
             if version is not None and version < (3, 3):
@@ -144,7 +164,7 @@ class SDLWindow:
     @property
     def pixel_scale(self) -> float:
         """Drawable pixels per logical pixel: 2.0 on a typical Retina or 200% display."""
-        return self.pixel_size[0] / self._size[0]
+        return self.pixel_size[0] / self.size[0]
 
     def adopt_pixel_size(self, size: tuple[int, int]) -> None:
         """Record the drawable size reported by the OpenGL context."""
@@ -152,17 +172,73 @@ class SDLWindow:
 
     @property
     def surface(self) -> pygame.Surface:
-        """The window's pixel surface (software windows only), in physical pixels."""
-        assert self._surface is not None, "an OpenGL window has no software surface"
-        return self._surface
+        """The window's pixel surface (software windows only), in physical pixels.
+
+        It is another one after every change of the size."""
+        assert self._window is not None and not self._opengl
+        return self._window.get_surface()
 
     def poll_events(self) -> list[Event]:
         events: list[Event] = []
         for event in pygame.event.get():
             translated = _translate(event, locked=self._locked)
+            if translated is None and self._gamepads is not None:
+                translated = self._gamepads.translate(event)
             if translated is not None:
                 events.append(translated)
+        self._measure()
         return events
+
+    def _measure(self) -> None:
+        """Look at the size, which the player, the system or a change of display can change."""
+        assert self._window is not None
+        size = self._window.size
+        if min(size) < 1:  # some systems report nothing while the window is minimized
+            return
+        pixels: tuple[int, int] | None
+        if not self._opengl:
+            pixels = self.surface.get_size()
+        else:
+            pixels = None if self._native is None else self._native.drawable_size(self._window.id)
+            if pixels is None:
+                if size == self.size:
+                    return
+                scale = self.pixel_scale
+                pixels = (round(size[0] * scale), round(size[1] * scale))
+        if min(pixels) >= 1:
+            self.size, self.pixel_size = size, pixels
+
+    @property
+    def fullscreen(self) -> bool:
+        if self._window is not None and self._native is not None:
+            real = self._native.is_fullscreen(self._window.id)
+            if real is not None:
+                self._fullscreen = real
+        return self._fullscreen
+
+    def set_fullscreen(self, fullscreen: bool) -> None:
+        if self._window is not None and fullscreen != self.fullscreen:
+            if fullscreen:
+                self._window.set_fullscreen(True)  # at the display's own resolution
+            else:
+                self._window.set_windowed()
+            self._fullscreen = fullscreen
+
+    def minimize(self) -> None:
+        if self._window is not None:
+            self._window.minimize()
+
+    def maximize(self) -> None:
+        if self._window is not None:
+            self._window.maximize()
+
+    def set_icon(self, pixels: bytes, width: int, height: int) -> None:
+        if self._window is not None:
+            self._window.set_icon(pygame.image.frombytes(pixels, (width, height), "RGBA"))
+
+    def rumble(self, pad: int, strength: float, seconds: float) -> None:
+        if self._gamepads is not None:
+            self._gamepads.rumble(pad, strength, seconds)
 
     def set_title(self, title: str) -> None:
         self.title = title
@@ -194,8 +270,11 @@ class SDLWindow:
         self._destroy()
 
     def _destroy(self) -> None:
-        window, self._window, self._surface = self._window, None, None
+        window, self._window = self._window, None
+        gamepads, self._gamepads = self._gamepads, None
         try:
+            if gamepads is not None:
+                gamepads.close()
             if window is not None:
                 try:
                     self.set_pointer(locked=False, visible=True)
@@ -223,6 +302,12 @@ def _translate(event: pygame.event.Event, *, locked: bool = False) -> Event | No
         if kind == pygame.MOUSEBUTTONDOWN:
             return MouseDown(button, *event.pos)
         return MouseUp(button, *event.pos)
+    if kind == pygame.MOUSEWHEEL:
+        return MouseWheel(event.precise_x, event.precise_y)
+    if kind == pygame.TEXTINPUT:
+        return TextTyped(event.text)
+    if kind == pygame.TEXTEDITING:
+        return TextComposing(event.text)
     if kind == pygame.WINDOWFOCUSLOST:
         return FocusLost()
     return None

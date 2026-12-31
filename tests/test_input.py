@@ -4,6 +4,7 @@ import pytest
 
 import play_kit as pk
 from play_kit.events import FocusLost, KeyDown, KeyUp, MouseDown, MouseMove, MouseUp
+from play_kit.gamepad import _Gamepads
 from play_kit.input import KEY_NAMES, apply_event
 
 
@@ -11,7 +12,7 @@ def feed(keyboard: pk.Keyboard, mouse: pk.Mouse, *events: object) -> None:
     keyboard._begin_frame()
     mouse._begin_frame()
     for event in events:
-        apply_event(keyboard, mouse, event)  # type: ignore[arg-type]
+        apply_event(keyboard, mouse, _Gamepads(), event)  # type: ignore[arg-type]
 
 
 @pytest.fixture

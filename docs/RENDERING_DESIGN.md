@@ -67,8 +67,12 @@ Objects never see any of this.
   regardless of the mix of circles, rectangles, rotations and transparency.
 - One draw call reads up to 16 images, the number of texture units that OpenGL 3.3
   guarantees. Frames that mix images upload one more byte per record, which names the
-  texture. A 17th image, or a polygon, starts another draw call. Runs with a single image
+  texture. A 17th image, a polygon or curve, or a change of the clipping starts another draw call. Runs with a single image
   use a simpler program without that choice.
+- Round corners are part of the box distance. Polygons and curves have their own program,
+  which measures the distance to the nearest edge, so its cost per pixel grows with the
+  number of edges. Ellipses and arcs are polygons with enough corners to look round.
+- Clipping is OpenGL's scissor test, on whole physical pixels.
 - The instance buffer grows by doubling and is reused across frames.
 - `GL_RENDERER` is recorded as the device. Strings naming software rasterizers
   (llvmpipe, softpipe, swrast, SwiftShader, lavapipe, "Software", GDI Generic,
@@ -94,6 +98,13 @@ masks at 1/32-pixel position quantization for small shapes, and through runs of
 equal coverage for long thin rectangles. The result agrees with the GPU
 within the parity tests' tolerance; before this, such shapes were invisible on the
 CPU renderer.
+
+**Polygons, curves, and round corners** are drawn four times as large (twice for large ones)
+into a mask, averaged down, and kept for as long as their shape does not change.
+
+**Windows of another size.** `rendering/layout.py` works out where the picture lies in the
+window and how large a logical pixel is. `resize` hands that to a renderer, which draws the
+bars itself. Draw lists stay in logical pixels and know nothing of it.
 
 **HiDPI.** `SoftwareBackend(surface, scale=s)` and `OpenGLBackend` both draw at
 `s` physical pixels per logical pixel. The GPU shader's antialiasing ramp stays

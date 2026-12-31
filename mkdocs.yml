@@ -65,6 +65,8 @@ nav:
   - Home: index.md
   - Guide:
       - Getting started: getting-started.md
+      - Input and the window: input-and-window.md
+      - Shapes, clipping, and overlaps: shapes.md
       - Images and sprites: images-and-sprites.md
       - Text: text.md
       - Camera, groups, and layers: camera-and-groups.md

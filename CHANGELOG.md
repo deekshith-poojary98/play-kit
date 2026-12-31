@@ -35,8 +35,28 @@
   it. Only the area on top gets the mouse. It works in groups and with the camera.
 - `run_headless(..., draw=False)` runs a program without painting anything, for fast tests of
   what it does.
+- `pk.Polygon`, `pk.Ellipse`, `pk.Arc`, and `pk.Curve`, with matching canvas methods, and
+  `corner_radius` for rectangles.
+- `with canvas.clip(...)` and `clip` on groups draw only inside a rectangle.
+- `overlaps` and `overlapping` on every object, and `pk.find_overlaps` for many objects at
+  once. The true shapes count, and with `pixels=True` the transparent parts of sprites do not.
+- `app.mouse.wheel` and `app.mouse.wheel_x`.
+- `app.keyboard.typed` is the text the player types, in any language. `was_typed` repeats while
+  a key is held, `composing` shows unfinished text of an input method, and `font.supports`
+  tells whether a font can show a text.
+- Hooks for every single event, in order: `on_key_press`, `on_key_release`, `on_text`,
+  `on_mouse_press`, `on_mouse_release`, `on_mouse_move`, `on_mouse_wheel`, `on_gamepad_press`,
+  and `on_gamepad_release`.
+- `app.gamepad` and `app.gamepads`: buttons, sticks, triggers, and rumble.
+- `app.fullscreen`, and windows that the player can resize with `resizable=True`. The picture is
+  scaled to fit. With `scaling=False` the canvas gets the size of the window instead, and
+  `@app.on_resize` functions run. Also `app.minimize`, `app.maximize`, and `app.icon`.
+- `app.screenshot` and `image.save` write PNG, JPEG, and BMP files.
+- `play_kit.testing` can script the wheel, typed text, gamepads, and window sizes.
 - Examples `09_fixed_update_and_mouse_lock.py`, `10_picture_effects.py`,
-  `11_camera_and_groups.py`, `12_sounds.py`, and `13_buttons_and_clicks.py`.
+  `11_camera_and_groups.py`, `12_sounds.py`, `13_buttons_and_clicks.py`,
+  `14_shapes_and_clipping.py`, `15_typing_and_events.py`, and
+  `16_gamepad_and_fullscreen.py`.
 
 ### Changed
 

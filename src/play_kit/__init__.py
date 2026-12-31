@@ -27,12 +27,15 @@ from .errors import (
     ResourceError,
     SoundUnavailableWarning,
 )
+from .gamepad import Gamepad
 from .group import Group
 from .images import Image, Sprite, load_image
-from .input import Keyboard, Mouse
+from .input import GamepadEvent, Keyboard, Mouse, MouseEvent
 from .objects import Circle, Line, Rectangle, Shape, Visual
+from .overlap import find_overlaps
 from .rendering.backend import BackendInfo
 from .scene import Scene
+from .shapes import Arc, Curve, Ellipse, Polygon
 from .sound import Music, Playback, Sound, load_sound
 from .text import Font, Text, load_font
 from .timing import Frame
@@ -41,6 +44,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "Application",
+    "Arc",
     "BackendError",
     "BackendFallbackWarning",
     "BackendInfo",
@@ -51,9 +55,13 @@ __all__ = [
     "Color",
     "ColorError",
     "ColorLike",
+    "Curve",
     "DisplayInfo",
+    "Ellipse",
     "Font",
     "Frame",
+    "Gamepad",
+    "GamepadEvent",
     "Group",
     "Image",
     "InputError",
@@ -61,9 +69,11 @@ __all__ = [
     "LifecycleError",
     "Line",
     "Mouse",
+    "MouseEvent",
     "Music",
     "PlayKitError",
     "Playback",
+    "Polygon",
     "Rectangle",
     "ResourceError",
     "Scene",
@@ -75,6 +85,7 @@ __all__ = [
     "Visual",
     "__version__",
     "create_app",
+    "find_overlaps",
     "load_font",
     "load_image",
     "load_sound",

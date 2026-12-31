@@ -612,3 +612,134 @@ def test_locking_the_mouse_in_a_real_window(backend: str) -> None:
     assert seen["dx"] == pytest.approx(500, abs=200)
     assert seen["unlocked"] == (False, True)
     assert seen["hidden"] == (False, False)
+
+
+# Size, fullscreen, typed text and gamepads --------------------------------------------------
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_real_window_changes_its_size(backend: str) -> None:
+    app = make_app(backend, resizable=True, background="black")
+    app.add(pk.Rectangle(80, 60, 160, 120, fill="red"))
+    scales: list[float] = []
+    pictures: list[tuple[int, int, bytes]] = []
+
+    def resize() -> None:
+        app._window._window.size = (480, 240)  # type: ignore[union-attr]
+
+    def look() -> None:
+        assert app.display is not None
+        scales.append(app.display.pixel_scale)
+
+    def draw() -> None:
+        if app._frame_number == 30:
+            assert app._renderer is not None
+            layout = app._layout
+            pictures.append((layout.width, layout.height, app._renderer.read_pixels()))
+
+    app.on_draw(draw)
+    script(app, {1: look, 2: resize, 25: look}, last=32)
+    app.start()
+    assert app.size == SIZE
+    assert scales[1] == pytest.approx(2 * scales[0])
+    ((width, height, pixels),) = pictures
+    assert width == round(160 * scales[1]) and height == round(120 * scales[1])
+    middle = (height // 2 * width + width // 2) * 4
+    assert pixels[middle] > 200 and pixels[-4] > 200  # the picture reaches its last corner
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_the_canvas_can_follow_a_real_window(backend: str) -> None:
+    app = make_app(backend, resizable=True, scaling=False)
+    sizes: list[tuple[int, int]] = []
+    app.on_resize(lambda: sizes.append(app.size))
+
+    def resize() -> None:
+        app._window._window.size = (300, 200)  # type: ignore[union-attr]
+
+    script(app, {2: resize}, last=30)
+    app.start()
+    assert sizes == [(300, 200)]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_wheel_and_text_arrive_from_the_system_queue(backend: str) -> None:
+    app = make_app(backend)
+    wheel: list[float] = []
+    text: list[str] = []
+    app.on_mouse_wheel(lambda event: wheel.append(event.wheel))
+    app.on_text(text.append)
+
+    def send() -> None:
+        post(pygame.MOUSEWHEEL, x=0, y=1, precise_x=0.0, precise_y=1.25, flipped=False)
+        post(pygame.TEXTINPUT, text="é")
+
+    script(app, {2: send}, last=5)
+    app.start()
+    assert wheel == [1.25] and text == ["é"]
+
+
+class VirtualGamepad:
+    """A gamepad that SDL itself simulates, so everything above the driver is real."""
+
+    def __init__(self) -> None:
+        import ctypes
+
+        from play_kit.platform import _sdl_native
+
+        paths = _sdl_native.sdl_paths(_sdl_native._loaded_libraries())
+        self.sdl = next(
+            lib
+            for lib in map(ctypes.CDLL, paths)
+            if lib.SDL_WasInit(0x20)  # the one in use
+        )
+        self.sdl.SDL_JoystickOpen.restype = ctypes.c_void_p
+        # Kind 1 is a game controller; it has 6 axes, 15 buttons and no hats.
+        self.index = self.sdl.SDL_JoystickAttachVirtual(1, 6, 15, 0)
+        if self.index < 0:
+            pytest.skip("this SDL cannot simulate gamepads")
+        self.device = ctypes.c_void_p(self.sdl.SDL_JoystickOpen(self.index))
+
+    def button(self, button: int, down: int) -> None:
+        self.sdl.SDL_JoystickSetVirtualButton(self.device, button, down)
+
+    def axis(self, axis: int, value: int) -> None:
+        self.sdl.SDL_JoystickSetVirtualAxis(self.device, axis, value)
+
+    def unplug(self) -> None:
+        self.sdl.SDL_JoystickDetachVirtual(self.index)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_simulated_gamepad_works_from_plugging_in_to_unplugging(backend: str) -> None:
+    os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"  # test windows have no focus
+    app = make_app(backend)
+    log: list[object] = []
+    pads: list[VirtualGamepad] = []
+    app.on_gamepad_press(lambda e: log.append(f"+{e.button}"))
+    app.on_gamepad_release(lambda e: log.append(f"-{e.button}"))
+
+    def look() -> None:
+        pad = app.gamepad
+        log.append((pad.connected, pad.left_stick, round(pad.right_trigger)))
+
+    steps = {
+        1: lambda: pads.append(VirtualGamepad()),
+        10: look,
+        11: lambda: (pads[0].button(0, 1), pads[0].axis(0, 32767), pads[0].axis(5, 32767)),
+        20: look,
+        21: lambda: app.gamepad.rumble(0.5, 0.1),
+        22: lambda: pads[0].button(0, 0),
+        30: lambda: pads[0].unplug(),
+        40: look,
+    }
+    try:
+        script(app, steps, last=42)  # type: ignore[arg-type]
+        app.start()
+    finally:
+        del os.environ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"]
+    assert log[0] == (True, (0, 0), 0)
+    assert sorted(map(str, log[1:3])) == ["+a", "+right_trigger"]
+    assert log[3] == (True, (1, 0), 1)
+    assert log[4:6] == ["-a", "-right_trigger"]
+    assert log[6] == (False, (0, 0), 0)

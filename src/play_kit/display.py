@@ -18,9 +18,11 @@ class DisplayInfo:
     size: tuple[int, int]
     """Logical size: the coordinate space of drawing and input."""
     pixel_size: tuple[int, int]
-    """Physical size of the drawable area, in device pixels."""
+    """Physical size of the whole window, in device pixels."""
     pixel_scale: float
-    """Physical pixels per logical pixel: 1.0 normally, 2.0 on a typical Retina display."""
+    """Physical pixels per logical pixel: 1.0 normally, 2.0 on a typical Retina display.
+
+    A picture that is scaled to a larger window, or to the whole display, has more."""
     vsync: bool
     """True only if the driver confirmed that presenting a frame waits for the display.
 

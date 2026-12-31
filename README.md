@@ -73,6 +73,9 @@ python examples/10_picture_effects.py
 python examples/11_camera_and_groups.py
 python examples/12_sounds.py
 python examples/13_buttons_and_clicks.py
+python examples/14_shapes_and_clipping.py
+python examples/15_typing_and_events.py
+python examples/16_gamepad_and_fullscreen.py
 ```
 
 ## Games
@@ -106,10 +109,11 @@ a second window, and a broken pygame installation.
 Coming in 0.2.0, and already in this repository: straight lines, mouse lock,
 fixed updates at a constant rate, custom fonts, brightness and flash effects, images
 with changing pixels, drawing by a corner or edge, a camera, groups, canvas layers,
-sounds, music, and clickable areas.
+sounds, music, clickable areas, polygons, ellipses, arcs, curves, round corners, clipping,
+overlap checks, the mouse wheel, typed text, input events, gamepads, fullscreen and
+resizable windows, and screenshots.
 
-Not yet: polygons, input event callbacks, resizable and
-fullscreen windows. See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
+Not yet: scenes with their own update functions, particles, and drawing into images. See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
 
 Full documentation: https://deekshith-poojary98.github.io/play-kit/
 

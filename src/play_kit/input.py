@@ -9,18 +9,34 @@ sees it, and no other step does.
 from __future__ import annotations
 
 import string
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from .errors import InputError, did_you_mean
 from .events import (
     Event,
     FocusLost,
+    GamepadConnected,
+    GamepadDisconnected,
+    GamepadDown,
+    GamepadMove,
+    GamepadUp,
     KeyDown,
     KeyUp,
     MouseDown,
     MouseMove,
     MouseMoveBy,
     MouseUp,
+    MouseWheel,
+    TextComposing,
+    TextTyped,
 )
+
+if TYPE_CHECKING:
+    from .gamepad import Gamepad, _Gamepads
+
+REPEAT_DELAY, REPEAT_INTERVAL = 0.45, 0.04
+"""Seconds until a held key is typed again, and between the times after that."""
 
 KEY_NAMES: frozenset[str] = frozenset(
     [*string.ascii_lowercase, *string.digits]
@@ -127,9 +143,29 @@ class _Device:
 
 
 class Keyboard(_Device):
-    """Which keys are held, and which changed this frame. Available as ``app.keyboard``."""
+    """Which keys are held, which changed this frame, and what was typed.
 
-    __slots__ = ()
+    Available as ``app.keyboard``.
+    """
+
+    __slots__ = (
+        "_composing",
+        "_repeat_in",
+        "_repeating",
+        "_step_typed",
+        "_step_typed_keys",
+        "_typed",
+        "_typed_keys",
+    )
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._typed = self._step_typed = ""
+        self._typed_keys: set[str] = set()
+        self._step_typed_keys: set[str] = set()
+        self._composing = ""
+        self._repeating: str | None = None
+        self._repeat_in = 0.0
 
     def is_down(self, *keys: str) -> bool:
         """True while any of the given keys is held: ``is_down("left", "a")``."""
@@ -148,17 +184,106 @@ class Keyboard(_Device):
         """The physical keys held right now, e.g. ``frozenset({'left_shift', 'a'})``."""
         return frozenset(self._down)
 
+    @property
+    def typed(self) -> str:
+        """The text typed this frame, usually empty or one letter.
+
+        It has capitals, accents, and the letters of any language, as the player's
+        keyboard makes them. Add it to a string to let the player write::
+
+            name += app.keyboard.typed
+            if app.keyboard.was_typed("backspace"):
+                name = name[:-1]
+        """
+        return self._typed
+
+    def was_typed(self, *keys: str) -> bool:
+        """True when any of the given keys went down, and again and again while it is held.
+
+        For editing keys such as ``"backspace"`` and ``"left"``. It is False while
+        `composing`, because those keys then change the unfinished text.
+        """
+        return _any_in(keys, self._typed_keys)
+
+    @property
+    def composing(self) -> str:
+        """Unfinished text, for languages whose letters take several keys, such as Japanese.
+
+        Show it after the text typed so far. It arrives in `typed` when it is finished.
+        """
+        return self._composing
+
+    def _press(self, name: str) -> None:
+        if name not in self._down and not self._composing:
+            self._typed_keys.add(name)
+            self._step_typed_keys.add(name)
+            self._repeating, self._repeat_in = name, REPEAT_DELAY
+        super()._press(name)
+
+    def _release(self, name: str) -> None:
+        if name == self._repeating:
+            self._repeating = None
+        super()._release(name)
+
+    def _release_all(self) -> None:
+        super()._release_all()
+        self._composing = ""
+
+    def _type(self, text: str) -> None:
+        self._typed += text
+        self._step_typed += text
+        self._composing = ""
+
+    def _advance(self, dt: float) -> None:
+        """Repeat the key that was pressed last, if it is still held."""
+        if self._repeating is None:
+            return
+        self._repeat_in -= dt
+        if self._repeat_in <= 0.0:
+            self._typed_keys.add(self._repeating)
+            self._step_typed_keys.add(self._repeating)
+            # At most once a frame: a slow frame must not delete a whole word.
+            self._repeat_in = max(self._repeat_in + REPEAT_INTERVAL, 0.0)
+
+    def _begin_frame(self) -> None:
+        super()._begin_frame()
+        self._typed = ""
+        self._typed_keys.clear()
+
+    def _swap_step(self) -> None:
+        super()._swap_step()
+        self._typed, self._step_typed = self._step_typed, self._typed
+        self._typed_keys, self._step_typed_keys = self._step_typed_keys, self._typed_keys
+
+    def _end_step(self) -> None:
+        super()._end_step()
+        self._step_typed = ""
+        self._step_typed_keys.clear()
+
 
 class Mouse(_Device):
     """Pointer position (in canvas pixels) and button state. Available as ``app.mouse``."""
 
-    __slots__ = ("_dx", "_dy", "_locked", "_placed", "_step_dx", "_step_dy", "_visible", "_x", "_y")
+    __slots__ = (
+        "_dx",
+        "_dy",
+        "_locked",
+        "_placed",
+        "_step_dx",
+        "_step_dy",
+        "_step_wheel",
+        "_visible",
+        "_wheel",
+        "_x",
+        "_y",
+    )
 
     def __init__(self) -> None:
         super().__init__()
         self._x = self._y = 0.0
         self._dx = self._dy = 0.0
         self._step_dx = self._step_dy = 0.0
+        self._wheel = self._step_wheel = (0.0, 0.0)
         self._placed = False  # whether the position is known yet
         self._locked = False
         self._visible = True
@@ -184,6 +309,19 @@ class Mouse(_Device):
     def dy(self) -> float:
         """How far the mouse moved down since the last frame, in pixels."""
         return self._dy
+
+    @property
+    def wheel(self) -> float:
+        """How far the wheel turned since the last frame. Up, away from you, is positive.
+
+        One notch is 1. Touchpads and smooth wheels report parts of a notch.
+        """
+        return self._wheel[1]
+
+    @property
+    def wheel_x(self) -> float:
+        """How far the wheel or touchpad scrolled sideways. To the right is positive."""
+        return self._wheel[0]
 
     @property
     def locked(self) -> bool:
@@ -224,15 +362,22 @@ class Mouse(_Device):
     def _begin_frame(self) -> None:
         super()._begin_frame()
         self._dx = self._dy = 0.0
+        self._wheel = (0.0, 0.0)
 
     def _swap_step(self) -> None:
         super()._swap_step()
         self._dx, self._step_dx = self._step_dx, self._dx
         self._dy, self._step_dy = self._step_dy, self._dy
+        self._wheel, self._step_wheel = self._step_wheel, self._wheel
 
     def _end_step(self) -> None:
         super()._end_step()
         self._step_dx = self._step_dy = 0.0
+        self._step_wheel = (0.0, 0.0)
+
+    def _turn(self, dx: float, dy: float) -> None:
+        self._wheel = (self._wheel[0] + dx, self._wheel[1] + dy)
+        self._step_wheel = (self._step_wheel[0] + dx, self._step_wheel[1] + dy)
 
     def _move(self, x: float, y: float) -> None:
         if self._locked:
@@ -248,25 +393,142 @@ class Mouse(_Device):
         self._step_dy += dy
 
 
-def apply_event(keyboard: Keyboard, mouse: Mouse, event: Event) -> None:
-    """Fold one platform event into the input state."""
+@dataclass(frozen=True, slots=True)
+class MouseEvent:
+    """What the mouse did, for functions such as ``@app.on_mouse_press``."""
+
+    x: float
+    """Where the pointer was, in canvas pixels."""
+    y: float
+    button: str | None = None
+    """``"left"``, ``"middle"``, or ``"right"`` for presses and releases, otherwise None."""
+    dx: float = 0.0
+    """How far the pointer moved, for ``on_mouse_move``."""
+    dy: float = 0.0
+    wheel: float = 0.0
+    """How far the wheel turned, for ``on_mouse_wheel``. Up is positive."""
+    wheel_x: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class GamepadEvent:
+    """A gamepad button that went down or came up."""
+
+    gamepad: Gamepad
+    button: str
+
+
+InputHook = Literal[
+    "key_press", "key_release", "text",
+    "mouse_press", "mouse_release", "mouse_move", "mouse_wheel",
+    "gamepad_press", "gamepad_release",
+]  # fmt: skip
+
+
+def apply_event(
+    keyboard: Keyboard, mouse: Mouse, gamepads: _Gamepads, event: Event
+) -> list[tuple[InputHook, Any]]:
+    """Fold one platform event into the input state.
+
+    Returns what really changed, as the hooks to call and their arguments. A key that was
+    already held, for example, does not go down again.
+    """
     if isinstance(event, KeyDown):
-        keyboard._press(event.key)
+        if event.key not in keyboard._down:
+            keyboard._press(event.key)
+            return [("key_press", event.key)]
     elif isinstance(event, KeyUp):
-        keyboard._release(event.key)
-    elif isinstance(event, MouseMove):
-        mouse._move(event.x, event.y)
-    elif isinstance(event, MouseMoveBy):
-        mouse._move_by(event.dx, event.dy)
+        if event.key in keyboard._down:
+            keyboard._release(event.key)
+            return [("key_release", event.key)]
+    elif isinstance(event, TextTyped):
+        text = "".join(character for character in event.text if character.isprintable())
+        keyboard._type(text)
+        if text:
+            return [("text", text)]
+    elif isinstance(event, TextComposing):
+        keyboard._composing = event.text
+    elif isinstance(event, (MouseMove, MouseMoveBy)):
+        return _moved(mouse, event)
     elif isinstance(event, MouseDown):
-        mouse._move(event.x, event.y)
-        mouse._press(event.button)
+        happened = _moved(mouse, event)
+        if event.button not in mouse._down:
+            mouse._press(event.button)
+            happened.append(("mouse_press", MouseEvent(mouse._x, mouse._y, event.button)))
+        return happened
     elif isinstance(event, MouseUp):
-        mouse._move(event.x, event.y)
-        mouse._release(event.button)
+        happened = _moved(mouse, event)
+        if event.button in mouse._down:
+            mouse._release(event.button)
+            happened.append(("mouse_release", MouseEvent(mouse._x, mouse._y, event.button)))
+        return happened
+    elif isinstance(event, MouseWheel):
+        mouse._turn(event.dx, event.dy)
+        turned = MouseEvent(mouse._x, mouse._y, wheel=event.dy, wheel_x=event.dx)
+        return [("mouse_wheel", turned)]
     elif isinstance(event, FocusLost):
+        keys, buttons = sorted(keyboard._down), sorted(mouse._down)
         keyboard._release_all()
         mouse._release_all()
+        released: list[tuple[InputHook, Any]] = [("key_release", key) for key in keys]
+        released += [("mouse_release", MouseEvent(mouse._x, mouse._y, b)) for b in buttons]
+        for pad in gamepads.pads.values():
+            released += _let_go(pad)
+        return released
+    else:
+        return _apply_gamepad_event(gamepads, event)
+    return []
+
+
+def _moved(
+    mouse: Mouse, event: MouseMove | MouseMoveBy | MouseDown | MouseUp
+) -> list[tuple[InputHook, Any]]:
+    x, y = mouse._dx, mouse._dy
+    if isinstance(event, MouseMoveBy):
+        mouse._move_by(event.dx, event.dy)
+    else:
+        mouse._move(event.x, event.y)
+    dx, dy = mouse._dx - x, mouse._dy - y
+    if not (dx or dy):
+        return []
+    return [("mouse_move", MouseEvent(mouse._x, mouse._y, dx=dx, dy=dy))]
+
+
+def _apply_gamepad_event(gamepads: _Gamepads, event: Event) -> list[tuple[InputHook, Any]]:
+    if isinstance(event, GamepadConnected):
+        gamepads.connect(event.pad, event.name)
+    elif isinstance(event, GamepadDisconnected):
+        pad = gamepads.pads.get(event.pad)
+        if pad is not None:
+            released = _let_go(pad)
+            gamepads.disconnect(event.pad)
+            return released
+    elif isinstance(event, (GamepadDown, GamepadUp)):
+        return _set_button(gamepads.get(event.pad), event.button, isinstance(event, GamepadDown))
+    elif isinstance(event, GamepadMove):
+        pad = gamepads.get(event.pad)
+        trigger = pad._move_axis(event.axis, event.value)
+        if trigger is not None:
+            return _set_button(pad, trigger, trigger not in pad._down)
+    return []
+
+
+def _set_button(pad: Gamepad, button: str, down: bool) -> list[tuple[InputHook, Any]]:
+    if down == (button in pad._down):
+        return []
+    if down:
+        pad._press(button)
+        return [("gamepad_press", GamepadEvent(pad, button))]
+    pad._release(button)
+    return [("gamepad_release", GamepadEvent(pad, button))]
+
+
+def _let_go(pad: Gamepad) -> list[tuple[InputHook, Any]]:
+    """Release everything on a gamepad, and let its sticks go back to the middle."""
+    buttons = sorted(pad._down)
+    pad._release_all()
+    pad._axes = dict.fromkeys(pad._axes, 0.0)
+    return [("gamepad_release", GamepadEvent(pad, button)) for button in buttons]
 
 
 def _any_in(keys: tuple[str, ...], state: set[str]) -> bool:

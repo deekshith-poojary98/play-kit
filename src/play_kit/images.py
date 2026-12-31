@@ -177,6 +177,26 @@ class Image:
         raw = _pixel_bytes(pixels, self._width, self._height, premultiplied)
         self._data.replace(raw, self._x, self._y, self._width, self._height)
 
+    def save(self, path: str | os.PathLike[str]) -> None:
+        """Write this image, or this region of one, to a PNG, JPEG, or BMP file.
+
+        The ending of ``path`` chooses the kind. Only PNG keeps transparency. An existing
+        file is replaced.
+        """
+        target = _picture_path(path)
+        _save_picture(target, _straight(self._region_pixels()), self._width, self._height)
+
+    def _region_pixels(self) -> bytes:
+        """The premultiplied pixels of this region alone."""
+        data = self._data
+        if (self._width, self._height) == data.size:
+            return data.pixels
+        row, start = data.width * 4, self._x * 4
+        return b"".join(
+            data.pixels[y * row + start : y * row + start + self._width * 4]
+            for y in range(self._y, self._y + self._height)
+        )
+
     def unload(self) -> None:
         """Drop renderer copies of these pixels. The image and its regions stay valid."""
         self._data.release_renderer_copies()
@@ -219,6 +239,49 @@ def _pixel_bytes(pixels: object, width: int, height: int, premultiplied: object)
     if premultiplied is not True and premultiplied is not False:
         raise TypeError(f"premultiplied must be True or False, got {premultiplied!r}.")
     return raw if premultiplied else _premultiply(raw, width, height)
+
+
+_PICTURE_KINDS = (".png", ".jpg", ".jpeg", ".bmp")
+
+
+def _picture_path(path: str | os.PathLike[str]) -> Path:
+    """A path that a picture can be written to, checked before there is a picture."""
+    if not isinstance(path, (str, os.PathLike)):
+        raise TypeError(f"path must be a file name, got {_shown(path)}.")
+    target = Path(path).expanduser()
+    if target.suffix.lower() not in _PICTURE_KINDS:
+        raise ValueError(f"Pictures can be saved as .png, .jpg or .bmp files, got {target.name!r}.")
+    if not target.parent.is_dir():
+        raise ResourceError(f"Can't save {target.name}: there is no folder {target.parent}.")
+    return target
+
+
+def _save_picture(path: Path, pixels: bytes, width: int, height: int) -> None:
+    from ._pygame import pygame
+
+    surface = pygame.image.frombytes(pixels, (width, height), "RGBA")
+    if path.suffix.lower() != ".png":  # those kinds have no transparency: put it on black
+        opaque = pygame.Surface((width, height))
+        opaque.blit(surface, (0, 0))
+        surface = opaque
+    try:
+        pygame.image.save(surface, os.fspath(path))
+    except (OSError, pygame.error) as exc:
+        raise ResourceError(f"Could not save {path}: {exc}") from exc
+
+
+def _straight(pixels: bytes) -> bytes:
+    """Undo premultiplication. Only pixels that are partly transparent need work."""
+    alphas = pixels[3::4]
+    if alphas.count(255) + alphas.count(0) == len(alphas):
+        return pixels
+    straight = bytearray(pixels)
+    for i, alpha in enumerate(alphas):
+        if 0 < alpha < 255:
+            at = i * 4
+            for channel in range(at, at + 3):
+                straight[channel] = min((pixels[channel] * 255 + alpha // 2) // alpha, 255)
+    return bytes(straight)
 
 
 def _whole(name: str, value: object) -> int:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterator
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from .objects import Visual, _by_layer, _number, _shown, _size
 from .rendering.drawlist import DrawList
@@ -12,6 +12,15 @@ from .rendering.drawlist import DrawList
 V = TypeVar("V", bound=Visual)
 
 MAX_SCROLL = 10.0
+Clip = tuple[float, float, float, float]
+
+
+def _clip(value: Any) -> Clip:
+    try:
+        x, y, width, height = value
+    except (TypeError, ValueError):
+        raise TypeError(f"clip must be (x, y, width, height), got {_shown(value)}.") from None
+    return _number("x", x), _number("y", y), _size("width", width), _size("height", height)
 
 
 def _scroll(value: object) -> float:
@@ -29,9 +38,11 @@ class Group(Visual):
 
     ``scroll`` is how much the camera matters: 1 is part of the world, 0 stays on screen
     like a score, and values between are scenery that is far away.
+
+    ``clip`` cuts off everything outside a rectangle, for lists and maps in a frame.
     """
 
-    __slots__ = ("_objects", "_scale", "_scroll")
+    __slots__ = ("_clip", "_objects", "_scale", "_scroll")
 
     def __init__(
         self,
@@ -40,6 +51,7 @@ class Group(Visual):
         y: float = 0.0,
         scale: float = 1.0,
         scroll: float = 1.0,
+        clip: Clip | None = None,
         rotation: float = 0.0,
         opacity: float = 1.0,
         visible: bool = True,
@@ -48,6 +60,7 @@ class Group(Visual):
         super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
         self.scale = scale
         self.scroll = scroll
+        self.clip = clip
         self._objects: dict[Visual, None] = {}
         if objects:
             self.add(*objects)
@@ -116,11 +129,22 @@ class Group(Visual):
     def scroll(self, value: float) -> None:
         self._scroll = _scroll(value)
 
+    @property
+    def clip(self) -> Clip | None:
+        """``(x, y, width, height)`` of the part that shows, or None for all of it.
+
+        Like the objects inside, it is relative to the group, and ``x`` and ``y`` are its
+        center. Its edges stay straight, so a group that clips can only make quarter turns.
+        """
+        return self._clip
+
+    @clip.setter
+    def clip(self, value: Clip | None) -> None:
+        self._clip = None if value is None else _clip(value)
+
     # Size and edges: around everything inside, ignoring rotation -------------------
 
-    def _reach(
-        self, edge: Callable[[Visual], float], pick: Callable[[list[float]], float]
-    ) -> float:
+    def _edge(self, edge: Callable[[Visual], float], pick: Callable[[list[float]], float]) -> float:
         """An outer edge of the objects, relative to the group."""
         edges = [edge(obj) for obj in self._objects]
         return pick(edges) * self._scale if edges else 0.0
@@ -136,7 +160,7 @@ class Group(Visual):
     @property
     def left(self) -> float:
         """The left edge of everything inside (ignoring rotation). Setting it moves the group."""
-        return self._x + self._reach(lambda obj: obj.left, min)
+        return self._x + self._edge(lambda obj: obj.left, min)
 
     @left.setter
     def left(self, value: float) -> None:
@@ -144,7 +168,7 @@ class Group(Visual):
 
     @property
     def right(self) -> float:
-        return self._x + self._reach(lambda obj: obj.right, max)
+        return self._x + self._edge(lambda obj: obj.right, max)
 
     @right.setter
     def right(self, value: float) -> None:
@@ -152,7 +176,7 @@ class Group(Visual):
 
     @property
     def top(self) -> float:
-        return self._y + self._reach(lambda obj: obj.top, min)
+        return self._y + self._edge(lambda obj: obj.top, min)
 
     @top.setter
     def top(self, value: float) -> None:
@@ -160,7 +184,7 @@ class Group(Visual):
 
     @property
     def bottom(self) -> float:
-        return self._y + self._reach(lambda obj: obj.bottom, max)
+        return self._y + self._edge(lambda obj: obj.bottom, max)
 
     @bottom.setter
     def bottom(self, value: float) -> None:
@@ -174,6 +198,10 @@ class Group(Visual):
         angle = math.radians(self._rotation)
         cosine, sine = math.cos(angle) / self._scale, math.sin(angle) / self._scale
         x, y = x * cosine + y * sine, y * cosine - x * sine
+        if self._clip is not None:
+            middle_x, middle_y, width, height = self._clip
+            if abs(x - middle_x) > width / 2 or abs(y - middle_y) > height / 2:
+                return False
         return any(obj._visible and obj.contains(x, y) for obj in self._objects)
 
     def _emit(self, draw_list: DrawList) -> None:
@@ -182,10 +210,14 @@ class Group(Visual):
         state = draw_list.enter_group(
             self._x, self._y, self._scale, self._rotation, self._opacity, self._scroll
         )
+        clip = self._clip
         try:
+            before = draw_list.enter_clip(*clip) if clip is not None else None
             for obj in sorted(self._objects, key=_by_layer):
                 if obj._visible:
                     obj._emit(draw_list)
+            if clip is not None:
+                draw_list.leave_clip(before)
         finally:
             draw_list.leave_group(state)
 

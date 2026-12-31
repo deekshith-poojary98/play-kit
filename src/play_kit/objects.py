@@ -14,10 +14,15 @@ import math
 from abc import ABC, abstractmethod
 from numbers import Integral, Real
 from operator import attrgetter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .color import Color, ColorLike
-from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList
+from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList, rounded_corners
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from .overlap import Part
 
 DEFAULT_FILL = "white"
 DEFAULT_OUTLINE_WIDTH = 2.0
@@ -89,6 +94,20 @@ def _point(name: str, value: Any) -> tuple[float, float]:
 
 def _optional_color(value: ColorLike | None) -> Color | None:
     return None if value is None else Color.parse(value)
+
+
+def _box_corners(
+    x: float, y: float, half_width: float, half_height: float, degrees: float
+) -> list[tuple[float, float]]:
+    c, s = 1.0, 0.0
+    if degrees:
+        angle = math.radians(degrees)
+        c, s = math.cos(angle), math.sin(angle)
+    w, h = half_width, half_height
+    return [
+        (x + px * c - py * s, y + px * s + py * c)
+        for px, py in ((-w, -h), (w, -h), (w, h), (-w, h))
+    ]
 
 
 class Visual(ABC):
@@ -177,6 +196,39 @@ class Visual(ABC):
     @abstractmethod
     def contains(self, x: float, y: float) -> bool:
         """True if the point lies inside the shape (rotation included)."""
+
+    def overlaps(self, other: Visual, *, pixels: bool = False) -> bool:
+        """True if any part of this object covers any part of the other one.
+
+        Rotation counts, and in groups everything visible inside. Objects that only touch at
+        an edge do not overlap. Sprites count as rectangles, or with ``pixels=True`` only
+        where they are not transparent. Both objects must be in the same place, such as the
+        scene: the position of an object in a group is relative to it.
+        """
+        from .overlap import overlaps
+
+        return overlaps(self, other, pixels=pixels)
+
+    def overlapping(self, objects: Iterable[Visual], *, pixels: bool = False) -> list[Visual]:
+        """Those of ``objects`` that overlap this one. See `overlaps`.
+
+        ``objects`` is a group, a scene, or a list. Objects in a group count where the group
+        shows them, and hidden ones do not count. This object itself is never in the result.
+        """
+        from .overlap import overlapping
+
+        return overlapping(self, objects, pixels=pixels)
+
+    def _parts(self) -> list[Part]:
+        """What `overlaps` compares, see overlap.py. A rectangle, unless a class differs."""
+        half_width, half_height = self.width / 2, self.height / 2
+        if not (half_width and half_height):
+            return []
+        return [_box_corners(self._x, self._y, half_width, half_height, self._rotation)]
+
+    def _reach(self) -> float:
+        """No part is farther from ``(x, y)`` than this."""
+        return math.hypot(self.width, self.height) / 2
 
     @abstractmethod
     def _emit(self, draw_list: DrawList) -> None:
@@ -383,6 +435,12 @@ class Circle(Shape):
     def contains(self, x: float, y: float) -> bool:
         return (x - self._x) ** 2 + (y - self._y) ** 2 <= self._radius**2
 
+    def _parts(self) -> list[Part]:
+        return [(self._x, self._y, self._radius)]
+
+    def _reach(self) -> float:
+        return self._radius
+
     def _emit(self, draw_list: DrawList) -> None:
         r = self._radius
         draw_list.add_shape(
@@ -395,9 +453,9 @@ class Circle(Shape):
 
 
 class Rectangle(Shape):
-    """A rectangle centered on ``(x, y)``."""
+    """A rectangle centered on ``(x, y)``. ``corner_radius`` makes its corners round."""
 
-    __slots__ = ("_height", "_width")
+    __slots__ = ("_corner_radius", "_height", "_width")
 
     def __init__(
         self,
@@ -409,6 +467,7 @@ class Rectangle(Shape):
         fill: ColorLike | None = DEFAULT_FILL,
         outline: ColorLike | None = None,
         outline_width: float = DEFAULT_OUTLINE_WIDTH,
+        corner_radius: float = 0.0,
         rotation: float = 0.0,
         opacity: float = 1.0,
         visible: bool = True,
@@ -416,6 +475,7 @@ class Rectangle(Shape):
     ) -> None:
         self.width = width
         self.height = height
+        self.corner_radius = corner_radius
         super().__init__(
             x, y, fill=fill, outline=outline, outline_width=outline_width,
             rotation=rotation, opacity=opacity, visible=visible, layer=layer,
@@ -437,14 +497,40 @@ class Rectangle(Shape):
     def height(self, value: float) -> None:
         self._height = _size("height", value)
 
+    @property
+    def corner_radius(self) -> float:
+        """How round the corners are, in pixels. At most half of the shorter side is used."""
+        return self._corner_radius
+
+    @corner_radius.setter
+    def corner_radius(self, value: float) -> None:
+        self._corner_radius = _size("corner_radius", value)
+
+    def _round(self) -> float:
+        return min(self._corner_radius, self._width / 2, self._height / 2)
+
     def contains(self, x: float, y: float) -> bool:
         lx, ly = self._local_point(x, y)
-        return abs(lx) <= self._width / 2 and abs(ly) <= self._height / 2
+        across, down = abs(lx) - self._width / 2, abs(ly) - self._height / 2
+        if across > 0 or down > 0:
+            return False
+        radius = self._round()
+        return not radius or math.hypot(max(across + radius, 0), max(down + radius, 0)) <= radius
+
+    def _parts(self) -> list[Part]:
+        radius = self._round()
+        if not radius:
+            return super()._parts()
+        points = rounded_corners(self._width / 2, self._height / 2, radius, 6)
+        angle = math.radians(self._rotation)
+        c, s = math.cos(angle), math.sin(angle)
+        return [[(self._x + x * c - y * s, self._y + x * s + y * c) for x, y in points]]
 
     def _emit(self, draw_list: DrawList) -> None:
         draw_list.add_shape(
             KIND_RECTANGLE, self._x, self._y, self._width / 2, self._height / 2, self._rotation,
             self._fill, self._outline, self._outline_width, self._opacity,
+            self._round() if self._corner_radius else 0.0,
         )  # fmt: skip
 
     def __repr__(self) -> str:
@@ -492,7 +578,7 @@ class Line(Visual):
         self._half_y = end[1] / 2 - start[1] / 2
         self._rotation = 0.0
 
-    def _reach(self) -> tuple[float, float]:
+    def _to_end(self) -> tuple[float, float]:
         """From the center to the end, with rotation included."""
         if not self._rotation:
             return self._half_x, self._half_y
@@ -503,7 +589,7 @@ class Line(Visual):
     @property
     def start(self) -> tuple[float, float]:
         """The first end, as ``(x, y)``. Setting it leaves the other end in place."""
-        dx, dy = self._reach()
+        dx, dy = self._to_end()
         return (self._x - dx, self._y - dy)
 
     @start.setter
@@ -513,7 +599,7 @@ class Line(Visual):
     @property
     def end(self) -> tuple[float, float]:
         """The second end, as ``(x, y)``. Setting it leaves the other end in place."""
-        dx, dy = self._reach()
+        dx, dy = self._to_end()
         return (self._x + dx, self._y + dy)
 
     @end.setter
@@ -555,16 +641,27 @@ class Line(Visual):
         half = self.length / 2
         if not half:
             return False
-        dx, dy = self._reach()
+        dx, dy = self._to_end()
         ox, oy = x - self._x, y - self._y
         along = (ox * dx + oy * dy) / half
         across = (ox * dy - oy * dx) / half
         return abs(along) <= half and abs(across) <= self._thickness / 2
 
+    def _turn(self) -> float:
+        return math.degrees(math.atan2(self._half_y, self._half_x)) + self._rotation
+
+    def _parts(self) -> list[Part]:
+        half_length, half_thickness = self.length / 2, self._thickness / 2
+        if not (half_length and half_thickness):
+            return []
+        return [_box_corners(self._x, self._y, half_length, half_thickness, self._turn())]
+
+    def _reach(self) -> float:
+        return math.hypot(self.length, self._thickness) / 2
+
     def _emit(self, draw_list: DrawList) -> None:
-        turn = math.degrees(math.atan2(self._half_y, self._half_x)) + self._rotation
         draw_list.add_shape(
-            KIND_RECTANGLE, self._x, self._y, self.length / 2, self._thickness / 2, turn,
+            KIND_RECTANGLE, self._x, self._y, self.length / 2, self._thickness / 2, self._turn(),
             self._color, None, 0.0, self._opacity,
         )  # fmt: skip
 

@@ -27,6 +27,8 @@ from .rendering.resources import MAX_IMAGE_SIZE, ImageData, file_identity
 
 DEFAULT_SIZE = 24.0
 _ATLAS_START = 256
+_ATLASES = 64
+"""Pixel sizes that one font keeps ready. Texts on screen keep theirs in any case."""
 _PADDING = 1
 _PRINTABLE = frozenset(chr(code) for code in range(32, 127))
 _ALIGNMENTS = frozenset({"left", "center", "right"})
@@ -277,6 +279,10 @@ class Font:
         if atlas is None:
             atlas = GlyphAtlas(pixel_size, self._open(pixel_size), antialias=self._smooth)
             self._atlases[pixel_size] = atlas
+            if len(self._atlases) > _ATLASES:  # resizing a window asks for many sizes
+                del self._atlases[next(iter(self._atlases))]
+        else:
+            self._atlases[pixel_size] = self._atlases.pop(pixel_size)  # used last
         return atlas
 
     def _open(self, pixel_size: int) -> Any:
@@ -286,6 +292,12 @@ class Font:
             pygame.font.init()
         source = None if self._file is None else io.BytesIO(self._file)
         return pygame.font.Font(source, pixel_size)
+
+    def supports(self, text: str) -> bool:
+        """Whether the font has every letter of ``text``. Check what a player typed with it."""
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string, got {_shown(text)}.")
+        return all(character == "\n" or self._has(character) for character in text)
 
     def _has(self, character: str) -> bool:
         """Whether the font can draw a character. The answer is kept."""

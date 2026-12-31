@@ -9,7 +9,7 @@ from .input import Mouse, _Device, _resolve_button
 from .objects import Visual, _size
 
 if TYPE_CHECKING:
-    from .rendering.drawlist import DrawList
+    from .rendering.drawlist import DrawList, PlacedArea
 
 
 class ClickArea(Visual):
@@ -134,7 +134,7 @@ class _Pointer:
     __slots__ = ("_active", "_areas", "_hovered")
 
     def __init__(self) -> None:
-        self._areas: list[tuple[float, float, float, float, ClickArea]] = []
+        self._areas: list[PlacedArea] = []
         self._hovered: ClickArea | None = None
         self._active: dict[ClickArea, None] = {}  # those with buttons to remember
 
@@ -142,7 +142,7 @@ class _Pointer:
         """Remember which areas are on screen and where, the one on top first."""
         self._areas = draw_list.placed_areas()
         if self._active:
-            shown = {placed[-1] for placed in self._areas}
+            shown = {placed[4] for placed in self._areas}
             for area in self._active:
                 if area not in shown:
                     area._presses._down.clear()
@@ -198,7 +198,9 @@ class _Pointer:
         self._hovered = None
 
     def _at(self, x: float, y: float) -> ClickArea | None:
-        for a, b, tx, ty, area in self._areas:
+        for a, b, tx, ty, area, clip in self._areas:
+            if clip is not None and not (clip[0] <= x < clip[2] and clip[1] <= y < clip[3]):
+                continue
             # Back from the window to where the area thinks it is: see drawlist.Transform.
             dx, dy, size = x - tx, y - ty, a * a + b * b
             if area.contains((dx * a + dy * b) / size, (dy * a - dx * b) / size):

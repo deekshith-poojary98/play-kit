@@ -28,7 +28,8 @@ import moderngl
 
 from ..errors import BackendError, LifecycleError
 from .backend import BackendKind
-from .drawlist import BATCH_VERTICES, SHAPE_BYTES, UNIFORM_BLOCK_BYTES, DrawList
+from .drawlist import BATCH_VERTICES, SHAPE_BYTES, UNIFORM_BLOCK_BYTES, ClipRect, DrawList
+from .layout import Layout
 from .resources import MAX_IMAGE_SIZE, ImageData, drain, register_renderer, unregister_renderer
 
 RUN_IMAGES = 16
@@ -38,7 +39,7 @@ _VERTEX_SHADER = """
 #version 330 core
 in vec2 in_corner;
 in vec4 in_geom;     // x, y, half_width, half_height
-in vec4 in_params;   // kind, rotation, outline_width, reserved (images: see drawlist.py)
+in vec4 in_params;   // kind, rotation, outline_width, corner radius (images: see drawlist.py)
 in vec4 in_fill;
 in vec4 in_outline;
 
@@ -82,7 +83,7 @@ _FRAGMENT_SHADER = """
 #version 330 core
 in vec2 v_local;
 flat in vec2 v_half;
-flat in vec3 v_kind_outline;
+flat in vec3 v_kind_outline;  // kind, outline width, corner radius
 flat in vec4 v_fill;
 flat in vec4 v_outline;
 
@@ -96,8 +97,9 @@ float box_distance(vec2 p, vec2 half_size) {
 }
 
 void main() {
-    float d = v_kind_outline.x < 0.5 ? length(v_local) - v_half.x
-                                     : box_distance(v_local, v_half);
+    float d = v_kind_outline.x < 0.5
+        ? length(v_local) - v_half.x
+        : box_distance(v_local, v_half - v_kind_outline.z) - v_kind_outline.z;
     float shape = clamp(0.5 - d * u_scale, 0.0, 1.0);
     float inner = clamp(0.5 - (d + v_kind_outline.y) * u_scale, 0.0, 1.0);
     vec4 fill = vec4(v_fill.rgb * v_fill.a, v_fill.a);
@@ -112,7 +114,7 @@ _UNIFIED_FRAGMENT_TEMPLATE = """
 #version 330 core
 in vec2 v_local;
 flat in vec2 v_half;
-flat in vec3 v_kind_outline;  // images: kind, smooth + 2 * flash, flash color
+flat in vec3 v_kind_outline;  // as above; images: kind, smooth + 2 * flash, flash color
 flat in vec4 v_fill;          // images: tint times brightness
 flat in vec4 v_outline;       // images: source rectangle in texels (left, top, right, bottom)
 
@@ -149,8 +151,9 @@ void main() {
         frag_color = color * v_fill.a * coverage;
         return;
     }
-    float d = v_kind_outline.x < 0.5 ? length(v_local) - v_half.x
-                                     : box_distance(v_local, v_half);
+    float d = v_kind_outline.x < 0.5
+        ? length(v_local) - v_half.x
+        : box_distance(v_local, v_half - v_kind_outline.z) - v_kind_outline.z;
     float shape = clamp(0.5 - d * u_scale, 0.0, 1.0);
     float inner = clamp(0.5 - (d + v_kind_outline.y) * u_scale, 0.0, 1.0);
     vec4 fill = vec4(v_fill.rgb * v_fill.a, v_fill.a);
@@ -200,6 +203,7 @@ in vec4 in_outline;
 uniform vec2 u_target_size;
 
 out vec2 v_local;
+flat out int v_open;
 flat out float v_outline_width;
 flat out int v_first;
 flat out int v_count;
@@ -224,6 +228,7 @@ void main() {{
     vec2 ndc = vec2(pixel.x / u_target_size.x * 2.0 - 1.0, 1.0 - pixel.y / u_target_size.y * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);
     v_local = local;
+    v_open = in_params.x > 3.5 ? 1 : 0;
     v_outline_width = in_params.z;
     int vertices = int(in_params.w + 0.5);
     v_first = vertices & {BATCH_VERTICES - 1};
@@ -236,7 +241,8 @@ void main() {{
 _POLYGON_FRAGMENT_SHADER = f"""
 #version 330 core
 in vec2 v_local;
-flat in float v_outline_width;
+flat in int v_open;  // a curve: no edge from the last vertex to the first, and no inside
+flat in float v_outline_width;  // curves: thickness
 flat in int v_first;
 flat in int v_count;
 flat in vec4 v_fill;
@@ -257,7 +263,7 @@ void main() {{
     // Distance to the nearest edge, signed by the even-odd rule (negative inside).
     float d2 = 1e30;
     float inside = 1.0;
-    vec2 vj = vertex_at(v_first + v_count - 1);
+    vec2 vj = vertex_at(v_open == 1 ? v_first : v_first + v_count - 1);
     for (int i = 0; i < v_count; ++i) {{
         vec2 vi = vertex_at(v_first + i);
         vec2 e = vj - vi;
@@ -271,6 +277,11 @@ void main() {{
         bool c3 = e.x * w.y > e.y * w.x;
         if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) inside = -inside;
         vj = vi;
+    }}
+    if (v_open == 1) {{
+        float coverage = clamp(0.5 - (sqrt(d2) - 0.5 * v_outline_width) * u_scale, 0.0, 1.0);
+        frag_color = vec4(v_fill.rgb * v_fill.a, v_fill.a) * coverage;
+        return;
     }}
     float d = inside * sqrt(d2);
     float shape = clamp(0.5 - d * u_scale, 0.0, 1.0);
@@ -377,6 +388,7 @@ class OpenGLBackend:
                 self._target = ctx.detect_framebuffer()
             self._size: tuple[int, int] = tuple(self._target.size)
             self._scale = self._size[0] / width
+            self._layout: Layout | None = None  # None: the picture fills the target
 
             renderer = str(ctx.info["GL_RENDERER"])
             major, minor = divmod(ctx.version_code, 100)
@@ -395,9 +407,7 @@ class OpenGLBackend:
                 vertex_shader=_MIXED_VERTEX_SHADER, fragment_shader=_MIXED_FRAGMENT_SHADER
             )
             self._polygon = _polygon_program(ctx)
-            for program in (self._program, self._unified, self._mixed, self._polygon):
-                program["u_target_size"].value = (float(width), float(height))
-                program["u_scale"].value = self._scale
+            self._set_scale(float(width), float(height))
             self._unified["u_texture"].value = 0
             self._mixed["u_textures"].value = tuple(range(RUN_IMAGES))
             self._quad = ctx.buffer(array("f", (-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0)))
@@ -410,6 +420,11 @@ class OpenGLBackend:
         except Exception:
             self._release()
             raise
+
+    def _set_scale(self, width: float, height: float) -> None:
+        for program in (self._program, self._unified, self._mixed, self._polygon):
+            program["u_target_size"].value = (width, height)
+            program["u_scale"].value = self._scale
 
     @classmethod
     def for_window(cls, width: int, height: int) -> OpenGLBackend:
@@ -426,6 +441,30 @@ class OpenGLBackend:
         """Size of the rendered image in physical pixels."""
         return self._size
 
+    def resize(self, layout: Layout) -> None:
+        self._check_open("be resized")
+        try:
+            if self._owns_context and layout.pixels != self._size:
+                target = self._ctx.simple_framebuffer(layout.pixels, components=4)
+                self._target.release()
+                self._target = target
+            self._size = layout.pixels
+            self._layout = layout
+            self._scale = layout.scale
+            # The picture is a whole number of pixels, so it may differ from the canvas by a
+            # fraction of one. Saying so keeps every pixel exactly ``scale`` wide.
+            self._set_scale(layout.width / layout.scale, layout.height / layout.scale)
+        except moderngl.Error as exc:
+            raise BackendError(f"The GPU renderer could not change its size: {exc}") from exc
+
+    def _picture(self) -> tuple[int, int, int, int]:
+        """``(left, bottom, width, height)`` of the picture in the target, for OpenGL."""
+        layout = self._layout
+        if layout is None:
+            return (0, 0, *self._size)
+        bottom = self._size[1] - layout.top - layout.height
+        return (layout.left, bottom, layout.width, layout.height)
+
     def render(self, draw_list: DrawList) -> None:
         self._check_open("draw")
         try:
@@ -433,12 +472,19 @@ class OpenGLBackend:
                 self._release_textures(drain(self._release_queue))
             self._target.use()
             r, g, b, _ = draw_list.clear_color._unit
-            self._target.clear(r, g, b, 1.0)
+            if self._layout is None:
+                self._target.clear(r, g, b, 1.0)
+            else:
+                picture = self._picture()
+                self._target.viewport = picture
+                if not self._layout.full:
+                    self._target.clear(0.0, 0.0, 0.0, 1.0)
+                self._target.clear(r, g, b, 1.0, viewport=picture)
             count = draw_list.count
             if count:
                 self._ensure_capacity(count)
                 self._instances.write(draw_list.data)
-                if draw_list.images or draw_list.polygon_runs:
+                if draw_list.images or draw_list.polygon_runs or draw_list.clips:
                     self._render_runs(draw_list)
                 else:
                     self._vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=count)
@@ -447,9 +493,10 @@ class OpenGLBackend:
 
     def read_pixels(self) -> bytes:
         self._check_open("read pixels")
-        width, height = self._size
+        picture = self._picture()
+        width, height = picture[2:]
         try:
-            raw = self._target.read(viewport=(0, 0, width, height), components=4, alignment=1)
+            raw = self._target.read(viewport=picture, components=4, alignment=1)
         except moderngl.Error as exc:
             raise BackendError(f"The GPU renderer could not read its image: {exc}") from exc
         row = width * 4
@@ -529,12 +576,23 @@ class OpenGLBackend:
         groups = self._group_images(draw_list) if draw_list.images else []
         if draw_list.polygon_runs:
             self._upload_vertices(draw_list)
+        clips = draw_list.clips
+        next_clip = 0
+
+        def reach(position: int, stop: int) -> int:
+            """Apply the clipping of a record, and return where the next one differs."""
+            nonlocal next_clip
+            while next_clip < len(clips) and clips[next_clip][0] <= position:
+                self._set_clip(clips[next_clip][1])
+                next_clip += 1
+            return min(stop, clips[next_clip][0]) if next_clip < len(clips) else stop
+
         quads = "shape"
         current = -1  # index into groups of the images in effect
         position = 0
         for start, end, batch in (*draw_list.polygon_runs, (draw_list.count, 0, -1)):
             while position < start:
-                stop = start
+                stop = reach(position, start)
                 if groups:
                     wanted = max(current, 0)
                     while wanted + 1 < len(groups) and groups[wanted + 1][0] <= position:
@@ -550,8 +608,23 @@ class OpenGLBackend:
                 self._vertices.bind_to_uniform_block(
                     0, offset=batch * self._batch_stride, size=UNIFORM_BLOCK_BYTES
                 )
-                self._draw_run("polygon", start, end)
-                position = end
+                while position < end:
+                    stop = reach(position, end)
+                    self._draw_run("polygon", position, stop)
+                    position = stop
+        if clips:
+            self._set_clip(None)
+
+    def _set_clip(self, area: ClipRect | None) -> None:
+        if area is None:
+            self._target.scissor = None
+            return
+        left, bottom, width, height = self._picture()
+        layout = self._layout or Layout(
+            (width, height), self._size, 1.0, self._scale, 0, 0, width, height
+        )
+        x, y, w, h = layout.physical(area)
+        self._target.scissor = (left + x, bottom + height - y - h, w, h)
 
     def _group_images(self, draw_list: DrawList) -> list[tuple[int, list[ImageData]]]:
         """``(first record, images)`` for each stretch of records that needs at most

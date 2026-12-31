@@ -113,6 +113,11 @@ accessibility permission.
   `moderngl.create_context` is present in both. It is driver or moderngl
   behavior, not newly introduced, and not fixed.
 
+- **Gamepads** were tested with one that SDL simulates, on macOS. No real gamepad, and no rumble,
+  has been tried on any platform yet.
+- **Fullscreen** was tested on macOS with both renderers.
+- **Input methods** for languages such as Japanese were tested with simulated events only.
+
 ## How a platform becomes verified
 
 1. The CI jobs in `.github/workflows/ci.yml` pass on it. They separate what they

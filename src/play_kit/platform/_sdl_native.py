@@ -108,6 +108,9 @@ def parse_gl_version(text: str) -> tuple[int, int] | None:
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
+_FULLSCREEN = 0x1  # SDL_WINDOW_FULLSCREEN, also part of SDL_WINDOW_FULLSCREEN_DESKTOP
+
+
 class _DisplayMode(ctypes.Structure):
     _fields_ = [
         ("format", ctypes.c_uint32),
@@ -130,6 +133,14 @@ class NativeSDL:
         lib.SDL_GL_GetSwapInterval.restype = ctypes.c_int
         lib.SDL_GetWindowFromID.argtypes = [ctypes.c_uint32]
         lib.SDL_GetWindowFromID.restype = ctypes.c_void_p
+        lib.SDL_GetWindowFlags.argtypes = [ctypes.c_void_p]
+        lib.SDL_GetWindowFlags.restype = ctypes.c_uint32
+        lib.SDL_GL_GetDrawableSize.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+        ]
+        lib.SDL_GL_GetDrawableSize.restype = None
         lib.SDL_GetWindowDisplayIndex.argtypes = [ctypes.c_void_p]
         lib.SDL_GetWindowDisplayIndex.restype = ctypes.c_int
         lib.SDL_GetCurrentDisplayMode.argtypes = [ctypes.c_int, ctypes.POINTER(_DisplayMode)]
@@ -138,6 +149,24 @@ class NativeSDL:
     def owns_window(self, window_id: int) -> bool:
         """True when this SDL instance created the window with this id."""
         return bool(self._lib.SDL_GetWindowFromID(window_id))
+
+    def drawable_size(self, window_id: int) -> tuple[int, int] | None:
+        """The size of an OpenGL window in physical pixels, or None if unknown."""
+        window = self._lib.SDL_GetWindowFromID(window_id)
+        if not window:
+            return None
+        width, height = ctypes.c_int(), ctypes.c_int()
+        self._lib.SDL_GL_GetDrawableSize(window, ctypes.byref(width), ctypes.byref(height))
+        if width.value < 1 or height.value < 1:
+            return None
+        return width.value, height.value
+
+    def is_fullscreen(self, window_id: int) -> bool | None:
+        """Whether the window covers the whole display, or None if unknown."""
+        window = self._lib.SDL_GetWindowFromID(window_id)
+        if not window:
+            return None
+        return bool(self._lib.SDL_GetWindowFlags(window) & _FULLSCREEN)
 
     def set_swap_interval(self, interval: int) -> int | None:
         """Set the swap interval of the current OpenGL context; return what SDL reports after.

@@ -42,7 +42,14 @@ def resolve_preference(requested: str) -> BackendPreference:
 
 
 def open_window(
-    width: int, height: int, title: str, requested: str, *, vsync: bool = True
+    width: int,
+    height: int,
+    title: str,
+    requested: str,
+    *,
+    vsync: bool = True,
+    resizable: bool = False,
+    fullscreen: bool = False,
 ) -> tuple[Window, RenderBackend, BackendInfo]:
     """Open a window with the best renderer allowed by ``requested``.
 
@@ -54,10 +61,16 @@ def open_window(
 
     ensure_available()
 
+    def open_native(*, opengl: bool) -> SDLWindow:
+        return SDLWindow(
+            width, height, title, opengl=opengl, vsync=vsync, resizable=resizable,
+            fullscreen=fullscreen,
+        )  # fmt: skip
+
     def open_gpu() -> tuple[Window, RenderBackend]:
         from .gpu import OpenGLBackend
 
-        window = SDLWindow(width, height, title, opengl=True, vsync=vsync)
+        window = open_native(opengl=True)
         try:
             backend = OpenGLBackend.for_window(width, height)
             window.adopt_pixel_size(backend.pixel_size)
@@ -69,8 +82,11 @@ def open_window(
     def open_cpu() -> tuple[Window, RenderBackend]:
         from .cpu import SoftwareBackend
 
-        window = SDLWindow(width, height, title, opengl=False, vsync=vsync)
-        return window, SoftwareBackend(window.surface, scale=window.pixel_scale)
+        window = open_native(opengl=False)
+        backend = SoftwareBackend(
+            window.surface, scale=window.pixel_scale, window=lambda: window.surface
+        )
+        return window, backend
 
     def close(window: Window, backend: RenderBackend) -> None:
         backend.close()

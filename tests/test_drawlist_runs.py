@@ -12,9 +12,9 @@ import pytest
 import play_kit as pk
 from play_kit.rendering.drawlist import (
     BATCH_VERTICES,
+    FAST_LIMIT,
     KIND_IMAGE,
     KIND_POLYGON,
-    MAX_POLYGON_SIZE,
     MAX_POLYGON_VERTICES,
     SHAPE_STRIDE,
     UNIFORM_BLOCK_BYTES,
@@ -221,35 +221,29 @@ def test_reset_empties_polygons() -> None:
 
 
 @pytest.mark.parametrize("n", [0, 1, 2, MAX_POLYGON_VERTICES + 1])
-def test_vertex_counts_outside_3_to_64_are_refused(n: int) -> None:
+def test_vertex_counts_outside_3_to_256_are_refused(n: int) -> None:
     dl = DrawList()
-    with pytest.raises(ValueError, match="3 to 64 vertices"):
+    with pytest.raises(ValueError, match="3 to 256 vertices"):
         dl.add_polygon(0, 0, ngon(n) if n else [], 0.0, RED, None, 0.0, 1.0)
-    with pytest.raises(ValueError, match="3 to 64 vertices"):
+    with pytest.raises(ValueError, match="3 to 256 vertices"):
         dl.add_polygon(0, 0, [1.0, 2.0, 3.0, 4.0, 5.0], 0.0, RED, None, 0.0, 1.0)
     assert dl.count == 0
 
 
-@pytest.mark.parametrize(
-    "points",
-    [
-        [0.0, 0.0, 1.0, 0.0, math.nan, 1.0],
-        [0.0, 0.0, math.inf, 0.0, 0.0, 1.0],
-        [-MAX_POLYGON_SIZE / 2 - 1, 0.0, MAX_POLYGON_SIZE / 2, 0.0, 0.0, 5.0],
-    ],
-)
-def test_non_finite_and_oversized_vertices_are_refused(points: list[float]) -> None:
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_non_finite_vertices_are_refused(bad: float) -> None:
     dl = DrawList()
-    with pytest.raises(ValueError, match="finite and at most"):
-        dl.add_polygon(0, 0, points, 0.0, RED, None, 0.0, 1.0)
+    with pytest.raises(ValueError, match="must be finite"):
+        dl.add_polygon(0, 0, [0.0, 0.0, 1.0, 0.0, bad, 1.0], 0.0, RED, None, 0.0, 1.0)
     assert dl.count == 0 and dl.vertex_batches == 0
 
 
-def test_the_largest_polygon_is_accepted() -> None:
+def test_a_huge_polygon_is_cut_down_to_the_viewport() -> None:
     dl = DrawList(viewport=(100, 100))
-    half = MAX_POLYGON_SIZE / 2
+    half = FAST_LIMIT * 1000
     dl.add_polygon(50, 50, [-half, -half, half, -half, 0.0, half], 0.0, RED, None, 0.0, 1.0)
     assert dl.count == 1
+    assert max(map(abs, dl.data[:4])) < 200
 
 
 def test_invisible_far_and_degenerate_polygons_are_dropped() -> None:
@@ -266,6 +260,6 @@ def test_invisible_far_and_degenerate_polygons_are_dropped() -> None:
 
 def test_a_polygon_just_off_screen_reaching_in_is_kept() -> None:
     dl = DrawList(viewport=(100, 100))
-    half = MAX_POLYGON_SIZE / 4
+    half = FAST_LIMIT / 4
     dl.add_polygon(-half + 10, 50, [-half, -10, half, -10, half, 10], 0.0, RED, None, 0.0, 1.0)
     assert dl.count == 1

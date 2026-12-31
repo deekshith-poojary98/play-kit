@@ -18,17 +18,35 @@ class Window(Protocol):
     """True only when presenting a frame is known to wait for the display."""
     refresh_rate: float | None
     """Refresh rate in Hz of the display showing the window, if known."""
+    size: tuple[int, int]
+    """Size in the units of pointer positions. Up to date after `poll_events`."""
     pixel_size: tuple[int, int]
-    """Size of the drawable area in physical pixels."""
+    """Size of the drawable area in physical pixels. Up to date after `poll_events`."""
 
     @property
     def pixel_scale(self) -> float:
-        """Physical pixels per logical pixel (2.0 on a typical HiDPI display)."""
+        """Physical pixels per unit of `size` (2.0 on a typical HiDPI display)."""
+
+    @property
+    def fullscreen(self) -> bool:
+        """Whether the window covers the display. The player may change it, too."""
 
     def poll_events(self) -> list[Event]:
         """Return every input event received since the last call, oldest first."""
 
     def set_title(self, title: str) -> None: ...
+
+    def set_icon(self, pixels: bytes, width: int, height: int) -> None:
+        """Show a picture, as RGBA bytes, where the system shows icons of programs."""
+
+    def set_fullscreen(self, fullscreen: bool) -> None: ...
+
+    def minimize(self) -> None: ...
+
+    def maximize(self) -> None: ...
+
+    def rumble(self, pad: int, strength: float, seconds: float) -> None:
+        """Shake a gamepad, if it can."""
 
     def set_pointer(self, *, locked: bool, visible: bool) -> None:
         """Lock the mouse pointer to the window (which hides it), or only show or hide it."""

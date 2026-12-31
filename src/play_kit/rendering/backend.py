@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from .drawlist import DrawList
+from .layout import Layout
 
 BackendKind = Literal["gpu", "cpu"]
 BackendPreference = Literal["auto", "gpu", "cpu"]
@@ -26,8 +27,12 @@ class RenderBackend(Protocol):
     def render(self, draw_list: DrawList) -> None:
         """Clear the target and draw every command in order."""
 
+    def resize(self, layout: Layout) -> None:
+        """Draw into the part of the target that ``layout`` names from now on, and make the
+        bars around it black. The target has a new size already if it is a window."""
+
     def read_pixels(self) -> bytes:
-        """The current target as tightly packed RGBA8 rows, top row first."""
+        """The picture, without bars, as tightly packed RGBA8 rows, top row first."""
 
     def close(self) -> None:
         """Release every resource. Safe to call more than once."""

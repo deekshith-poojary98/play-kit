@@ -61,6 +61,8 @@ canvas.image(image, x, y, scale=...)             # image or path, this frame onl
 canvas.draw(obj, ...)                            # draw existing objects once
 
 canvas.line(x1, y1, x2, y2, thickness=..., color=...)
+canvas.polygon(points), canvas.ellipse(...), canvas.arc(...), canvas.curve(points)
+with canvas.clip(x, y, width, height): ...       # nothing outside is drawn
 
 # Input
 app.keyboard.is_down("left", "a")    # any of the keys
@@ -76,6 +78,15 @@ app.mouse.visible = False            # only hide it
 area = app.add(pk.ClickArea(x, y, width, height))
 area.hovered, area.was_clicked(), area.was_pressed(), area.is_down()
 
+app.mouse.wheel, app.mouse.wheel_x   # notches since the last frame, up is positive
+app.keyboard.typed                   # text, in any language
+app.keyboard.was_typed("backspace")  # again and again while held
+app.gamepad.left_stick, app.gamepad.is_down("a"), app.gamepad.rumble()
+@app.on_key_press, @app.on_text, @app.on_mouse_press, @app.on_gamepad_press, ...
+
+# Overlaps
+player.overlaps(wall), player.overlapping(coins), pk.find_overlaps(bullets, enemies)
+
 # Colors: "orange", "light blue", "#f80", "#ff880080", (255, 136, 0), (255, 136, 0, 128)
 pk.Color.parse("orange").with_alpha(128).hex     # '#ffa50080'
 
@@ -85,6 +96,9 @@ app.display          # pk.DisplayInfo: size, pixel_size, pixel_scale, vsync, ref
                      # (None until the app starts)
 
 # Display options
+app.fullscreen = True                         # the picture is scaled, the canvas is not
+app.screenshot("picture.png")
+pk.create_app(800, 600, resizable=True, scaling=False)   # the canvas follows the window
 pk.create_app(800, 600, vsync=True, fps=60)   # defaults; vsync=False presents as fast as possible
 ```
 
@@ -217,6 +231,45 @@ print(round(ball.x), result.pixel(190, 300))
   in a group make one in a few lines.
 - **`draw=False` skips `on_draw` functions** instead of ignoring what they draw. That is where
   the time goes. Rules that must run in tests belong in the update functions anyway.
+
+## Shapes, clipping, and overlaps: decisions
+
+- **A polygon has a center, although it is made from corners.** The middle between its outermost
+  points is its `x` and `y`, so the edges `left` to `bottom` are right, and movement and rotation
+  need no special rule. `points` reads and sets the corners.
+- **`Arc` and `Curve` have a `thickness` and a `color`, like `Line`.** They are lines, not areas
+  with an outline. `thickness=None` turns an arc into a slice, instead of a second class for it.
+- **A curve goes through its points.** The control points of other kinds of curves lie beside the
+  line, which is hard to guess.
+- **A clip is a rectangle with a center,** like every other rectangle. Its edges stay straight,
+  because that costs nothing on both renderers. A turned group that clips raises an error instead
+  of cutting off the wrong part.
+- **Touching is not overlapping.** Otherwise a box on a floor could never move.
+- **`pixels=True` is a choice.** It takes longer, and rectangles are often the better rule in a
+  game anyway.
+- **`overlapping` takes a group itself, not its objects.** Only then is it clear where they are.
+
+## Events, text, and gamepads: decisions
+
+- **Events do not replace the state.** `is_down` and `was_pressed` stay the first choice in the
+  guides. The hooks run while the events are taken in, before the updates, so both agree.
+- **Key and text hooks get a plain string.** `if key == "space"` needs no explanation. The mouse
+  and gamepads need several values, so they get an event object.
+- **Every press has a release,** also when the window loses the focus.
+- **Text is separate from keys.** The key `"a"` writes another letter on another keyboard. Play-Kit
+  repeats held keys itself for `was_typed`, so that this works the same everywhere and in tests.
+- **No text field.** As with buttons, how it looks is up to the program.
+- **`app.gamepad` is never None.** Without a gamepad nothing is pressed, and a program for one
+  player needs no special case.
+
+## Windows of any size: decisions
+
+- **Scaling is the default.** A game made for 800 x 600 then works in every window and in
+  fullscreen, without a change. `scaling=False` is for tools that want more room.
+- **Fullscreen uses the display as it is,** and never changes its resolution.
+- **`app.fullscreen` follows the player,** who may leave it with a button of the system.
+- **Screenshots wait for the end of the frame,** because there is no finished picture before. A
+  wrong file name still fails at once. They leave out the black bars.
 
 ## Conventions for future API
 
