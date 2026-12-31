@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import inspect
 import math
 import os
 from collections.abc import Callable
 from numbers import Real
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from .camera import Camera
 from .canvas import Canvas
@@ -19,16 +18,22 @@ from .errors import LifecycleError
 from .events import (
     CloseRequested,
     Event,
+    FileDropped,
     FocusLost,
     MouseDown,
     MouseMove,
     MouseMoveBy,
     MouseUp,
+    TouchDown,
+    TouchMove,
+    TouchUp,
 )
 from .gamepad import Gamepad, _Gamepads
+from .hooks import Callback, HookName, HookOwner
 from .images import Image, _as_image, _picture_path, _save_picture, _straight
-from .input import InputHook, Keyboard, Mouse, apply_event
-from .objects import Visual
+from .input import Keyboard, Mouse, Pointer, Touch, apply_event, apply_joystick, apply_touch
+from .joystick import Joystick, JoystickEvent
+from .objects import Visual, _size
 from .platform.audio import SilentOutput
 from .rendering.backend import BackendInfo, BackendPreference
 from .rendering.drawlist import DrawList
@@ -36,38 +41,24 @@ from .rendering.layout import Layout
 from .rendering.selection import validate_preference
 from .scene import Scene
 from .sound import Music, _Mixer, _volume
+from .timeline import Planner
 from .timing import Clock, FixedSteps, Frame, FrameClock
 
 if TYPE_CHECKING:
     from .platform import Window
     from .platform.audio import AudioOutput
     from .rendering.backend import RenderBackend
+    from .side_window import SideWindow
+
+    OpenSide = Callable[[SideWindow], tuple[Window, RenderBackend, BackendInfo]]
 
 DEFAULT_BACKGROUND = "#111318"
+_USUAL_POINTER = (False, True, "arrow")
 
-Callback = TypeVar("Callback", bound=Callable[..., Any])
 V = TypeVar("V", bound=Visual)
-_HookName = Literal["start", "fixed_update", "update", "draw", "resize", "stop"] | InputHook
-_HOOK_ARGUMENT: dict[_HookName, str | None] = {
-    "start": None,
-    "fixed_update": "frame",
-    "update": "frame",
-    "draw": "canvas",
-    "resize": None,
-    "stop": None,
-    "key_press": "key",
-    "key_release": "key",
-    "text": "text",
-    "mouse_press": "event",
-    "mouse_release": "event",
-    "mouse_move": "event",
-    "mouse_wheel": "event",
-    "gamepad_press": "event",
-    "gamepad_release": "event",
-}
 
 
-class Application:
+class Application(HookOwner, Planner):
     """A Play-Kit application. Create one with `play_kit.create_app`."""
 
     def __init__(
@@ -104,16 +95,21 @@ class Application:
         self._scaling = _yes_or_no("scaling", scaling)
         self._icon: Image | None = None
 
+        HookOwner.__init__(self)
+        Planner.__init__(self)
         self._scene = Scene()
+        self._fade: _Fade | None = None
+        self._shown = False  # whether the scene on screen was entered
         self._camera = Camera(width, height)
         self._mixer = _Mixer()
         self._keyboard = Keyboard()
         self._mouse = Mouse()
         self._gamepads = _Gamepads()
         self._areas = _Pointer()
-        self._hooks: dict[_HookName, list[Callable[[Any], object]]] = {
-            name: [] for name in _HOOK_ARGUMENT
-        }
+        self._touches: dict[int, Touch] = {}
+        self._joysticks: dict[int, Joystick] = {}
+        self._windows: list[SideWindow] = []
+        self._open_side: OpenSide | None = None
         self._draw_list = DrawList(viewport=(width, height))
         self._canvas = Canvas(self._draw_list, width, height)
 
@@ -126,10 +122,10 @@ class Application:
         self._frame_number = 0
         self._time = 0.0
         self._steps = FixedSteps(self._fixed_rate)
-        self._pointer = (False, True)
+        self._pointer: tuple[bool, bool, str | Pointer] | None = _USUAL_POINTER
         self._draws = True
         self._layout = Layout.fit((width, height), (width, height), 1.0)
-        self._window_size = (width, height)
+        self._window_size = self._created = (width, height)
         self._was_fullscreen = False
         self._screenshots: list[Path] = []
 
@@ -288,7 +284,31 @@ class Application:
     def scene(self, value: Scene) -> None:
         if not isinstance(value, Scene):
             raise TypeError(f"app.scene must be a pk.Scene, got {value!r}.")
+        if self._fade is not None and not self._fade.switched:
+            self._fade = None  # the newest decision counts
+        self._switch(value)
+
+    def _switch(self, value: Scene) -> None:
+        before = self._scene
+        if value is before:
+            return
         self._scene = value
+        if self._shown:
+            for hook in before._hooks["leave"]:
+                hook(None)
+            self._enter(value)
+
+    def _enter(self, scene: Scene) -> None:
+        self._shown = True
+        for hook in scene._hooks["enter"]:
+            if self._scene is scene:
+                hook(None)
+
+    def fade_to(self, scene: Scene, seconds: float = 0.6, *, color: ColorLike = "black") -> None:
+        """Switch to another scene through a color: half the time out, and half of it in."""
+        if not isinstance(scene, Scene):
+            raise TypeError(f"app.fade_to() needs a pk.Scene, got {scene!r}.")
+        self._fade = _Fade(scene, _size("seconds", seconds), Color.parse(color))
 
     @property
     def keyboard(self) -> Keyboard:
@@ -331,6 +351,69 @@ class Application:
         return self._steps.progress
 
     @property
+    def joysticks(self) -> tuple[Joystick, ...]:
+        """Controllers whose layout is unknown, such as wheels, in the order they came.
+
+        Those with a known layout are in ``app.gamepads`` instead, where buttons have names.
+        """
+        return tuple(self._joysticks.values())
+
+    @property
+    def touches(self) -> tuple[Touch, ...]:
+        """The fingers that are on the touch screen now, with ``finger``, ``x``, and ``y``."""
+        return tuple(self._touches.values())
+
+    @property
+    def clipboard(self) -> str:
+        """The text that was copied last, in any program. Assign a string to copy it."""
+        return self._open_window("read the clipboard of").get_clipboard()
+
+    @clipboard.setter
+    def clipboard(self, value: str) -> None:
+        if not isinstance(value, str):
+            raise TypeError(f"The clipboard takes text, got {value!r}.")
+        self._open_window("copy text from").set_clipboard(value)
+
+    @property
+    def windows(self) -> tuple[SideWindow, ...]:
+        """The windows that `open_window` made and that are still open."""
+        return tuple(self._windows)
+
+    def open_window(
+        self,
+        width: int = 400,
+        height: int = 300,
+        title: str = "Play-Kit",
+        *,
+        background: ColorLike = DEFAULT_BACKGROUND,
+        resizable: bool = False,
+        scaling: bool = True,
+    ) -> SideWindow:
+        """Open one more window, for a map, tools, or a second player.
+
+        It has its own scene, camera, mouse, keyboard, and functions, like the application::
+
+            tools = app.open_window(200, 400, "Tools")
+
+            @tools.on_mouse_press
+            def choose(event):
+                ...
+
+        Closing it does not end the program, but the end of the program closes it. The CPU
+        renderer draws it, so keep the main picture in the main window.
+        """
+        from .side_window import SideWindow
+
+        window = SideWindow(
+            self, width, height, title, background=background, resizable=resizable,
+            scaling=scaling,
+        )  # fmt: skip
+        self._windows.append(window)
+        if self._open_side is not None:
+            window._open()
+        return window
+
+    @property
     def is_running(self) -> bool:
         return self._running
 
@@ -348,73 +431,6 @@ class Application:
         """Run ``function()`` once, after the window opens and before the first frame."""
         return self._register("start", function)
 
-    def on_update(self, function: Callback) -> Callback:
-        """Run ``function(frame)`` every frame to change the state of the world."""
-        return self._register("update", function)
-
-    def on_fixed_update(self, function: Callback) -> Callback:
-        """Run ``function(frame)`` ``fixed_rate`` times a second, whatever the frame rate.
-
-        ``frame.dt`` is always the same, so jumps, collisions, and tests behave the same
-        on every computer. One frame may run it several times, or not at all. It runs
-        before ``on_update``. A key press or mouse movement reaches exactly one call.
-        """
-        return self._register("fixed_update", function)
-
-    def on_draw(self, function: Callback) -> Callback:
-        """Run ``function(canvas)`` every frame, after updates, to draw on the canvas."""
-        return self._register("draw", function)
-
-    def on_key_press(self, function: Callback) -> Callback:
-        """Run ``function(key)`` for every key that goes down, in order, before the updates.
-
-        ``key`` is the name of the physical key, such as ``"a"`` or ``"left_shift"``.
-        Holding a key does not repeat it.
-        """
-        return self._register("key_press", function)
-
-    def on_key_release(self, function: Callback) -> Callback:
-        """Run ``function(key)`` for every key that comes up. Every press has a release:
-        when the window loses focus, keys that are held are let go."""
-        return self._register("key_release", function)
-
-    def on_text(self, function: Callback) -> Callback:
-        """Run ``function(text)`` when text is typed, in any language. Usually one letter."""
-        return self._register("text", function)
-
-    def on_mouse_press(self, function: Callback) -> Callback:
-        """Run ``function(event)`` for every mouse button that goes down.
-
-        ``event`` is a `MouseEvent` with ``button``, ``x``, and ``y``.
-        """
-        return self._register("mouse_press", function)
-
-    def on_mouse_release(self, function: Callback) -> Callback:
-        """Run ``function(event)`` for every mouse button that comes up."""
-        return self._register("mouse_release", function)
-
-    def on_mouse_move(self, function: Callback) -> Callback:
-        """Run ``function(event)`` for every movement, with ``x``, ``y``, ``dx``, and ``dy``.
-
-        It may run many times in one frame, which makes drawing by hand smooth.
-        """
-        return self._register("mouse_move", function)
-
-    def on_mouse_wheel(self, function: Callback) -> Callback:
-        """Run ``function(event)`` when the wheel turns, with ``wheel`` and ``wheel_x``."""
-        return self._register("mouse_wheel", function)
-
-    def on_gamepad_press(self, function: Callback) -> Callback:
-        """Run ``function(event)`` for every gamepad button that goes down.
-
-        ``event`` is a `GamepadEvent` with ``gamepad`` and ``button``.
-        """
-        return self._register("gamepad_press", function)
-
-    def on_gamepad_release(self, function: Callback) -> Callback:
-        """Run ``function(event)`` for every gamepad button that comes up."""
-        return self._register("gamepad_release", function)
-
     def on_resize(self, function: Callback) -> Callback:
         """Run ``function()`` after the canvas got another ``app.width`` or ``app.height``.
 
@@ -426,15 +442,11 @@ class Application:
         """Run ``function()`` once when the application stops normally."""
         return self._register("stop", function)
 
-    def _register(self, hook: _HookName, function: Callback) -> Callback:
-        self._hooks[hook].append(_adapt_callback(hook, function, _HOOK_ARGUMENT[hook]))
-        return function
-
     # Running --------------------------------------------------------------------
 
     def start(self) -> None:
         """Open the window and run until it is closed or `stop` is called."""
-        from .rendering.selection import open_window
+        from .rendering.selection import open_side_window, open_window
 
         self._check_not_running()
         window, renderer, info = open_window(
@@ -447,7 +459,12 @@ class Application:
 
             return SDLOutput()
 
-        self._run(window, renderer, info, self._clock_for(window), open_audio)
+        def open_side(side: SideWindow) -> tuple[Window, RenderBackend, BackendInfo]:
+            return open_side_window(
+                window, side.width, side.height, side.title, resizable=side._resizable
+            )
+
+        self._run(window, renderer, info, self._clock_for(window), open_audio, open_side=open_side)
 
     def _clock_for(self, window: Window) -> FrameClock:
         """Pace frames by the display when vsync is real, otherwise by timing.
@@ -500,67 +517,116 @@ class Application:
         open_audio: Callable[[], AudioOutput] = SilentOutput,
         *,
         draw: bool = True,
+        open_side: OpenSide | None = None,
     ) -> None:
         """The frame loop, independent of which window, renderer, clock and sound are used.
 
         Without ``draw``, objects are still placed, but nothing is painted.
         """
         self._check_not_running()
+        try:
+            self._begin(window, renderer, info, draw)
+            self._mixer.start(open_audio)
+            self._open_side = open_side
+            try:
+                if open_side is not None:
+                    for side in list(self._windows):
+                        side._open()
+                self._greet()
+                clock.start()
+                while not self._stop_requested:
+                    dt = clock.tick()
+                    self._step(dt)
+                    for side in list(self._windows):
+                        if self._stop_requested:
+                            break
+                        side._advance(dt)
+            except KeyboardInterrupt:
+                pass  # Ctrl+C is a normal way to stop: shut down quietly.
+            for side in list(self._windows):
+                side._say_goodbye()
+            for hook in self._hooks["stop"]:
+                hook(None)
+        finally:
+            self._open_side = None
+            try:
+                for side in list(self._windows):
+                    side._end()
+            finally:
+                try:
+                    self._forget()
+                    self._mixer.close()
+                finally:
+                    self._put_away()
+
+    def _begin(
+        self, window: Window, renderer: RenderBackend, info: BackendInfo, draw: bool
+    ) -> None:
+        """Get ready for the first frame in a window that was just opened."""
         self._draws = draw
         self._window, self._renderer, self._backend_info = window, renderer, info
+        self._running = True
         self._screenshots = []
         self._was_fullscreen = window.fullscreen
         self._gamepads.rumble = window.rumble
-        created = (self._width, self._height)
-        self._layout = Layout.fit(created, window.pixel_size, window.pixel_scale)
+        self._created = (self._width, self._height)
+        self._layout = Layout.fit(self._created, window.pixel_size, window.pixel_scale)
         self._window_size = window.size
         self._describe_display()
-        self._running = True
         self._stop_requested = False
         self._frame_number = 0
         self._time = 0.0
         self._steps = FixedSteps(self._fixed_rate)
-        self._pointer = (False, True)
+        self._pointer = _USUAL_POINTER
+        if window.size != self._created:  # fullscreen from the start
+            self._fit_window()
+        self._show_icon()
+
+    def _greet(self) -> None:
+        for hook in self._hooks["start"]:
+            hook(None)
+        self._enter(self._scene)
+
+    def _forget(self) -> None:
+        """Leave nothing of this run for the next one."""
+        self._running = self._shown = False
+        self._fade = None
+        for state in (self._keyboard, self._mouse):
+            state._release_all()
+            state._begin_frame()
+            state._end_step()
+        self._areas.forget()
+        self._touches.clear()
+        self._forget_controllers()
+        self._keyboard._composing = ""
+        if not self._scaling and (self._width, self._height) != self._created:
+            self._set_canvas_size(self._created)  # as it was made, for the next start
+
+    def _forget_controllers(self) -> None:
+        self._gamepads.forget()
+        for joystick in self._joysticks.values():
+            joystick._let_go()
+            joystick._begin_frame()
+            joystick._end_step()
+            joystick._connected = False
+        self._joysticks.clear()
+
+    def _put_away(self) -> None:
+        """Close the window."""
+        window, renderer = self._window, self._renderer
+        self._window = self._renderer = None
         try:
-            if window.size != created:  # fullscreen from the start
-                self._fit_window()
-            self._show_icon()
-            self._mixer.start(open_audio)
-            try:
-                for hook in self._hooks["start"]:
-                    hook(None)
-                clock.start()
-                while not self._stop_requested:
-                    self._step(clock.tick())
-            except KeyboardInterrupt:
-                pass  # Ctrl+C is a normal way to stop: shut down quietly.
-            for hook in self._hooks["stop"]:
-                hook(None)
+            if renderer is not None:
+                renderer.close()
         finally:
-            self._running = False
-            self._window = self._renderer = None
-            for state in (self._keyboard, self._mouse):
-                state._release_all()
-                state._begin_frame()
-                state._end_step()
-            self._areas.forget()
-            self._gamepads.forget()
-            self._keyboard._composing = ""
-            if not self._scaling and (self._width, self._height) != created:
-                self._set_canvas_size(created)  # as it was made, for the next start
-            try:
-                self._mixer.close()
-            finally:
-                try:
-                    renderer.close()
-                finally:
-                    window.close()
+            if window is not None:
+                window.close()
 
     def _step(self, dt: float) -> None:
         assert self._window is not None and self._renderer is not None
         self._keyboard._begin_frame()
         self._mouse._begin_frame()
-        self._gamepads.begin_frame()
+        self._controllers_begin_frame()
         self._areas.begin_frame()
         self._update_pointer()
         if self._fullscreen != self._was_fullscreen:
@@ -579,36 +645,50 @@ class Application:
             size_before = self.size
             self._fit_window()
             if self.size != size_before:
-                for hook in self._hooks["resize"]:
-                    hook(None)
+                self._call("resize", None)
+        asked = False
         for event in events:
-            if isinstance(event, CloseRequested):
-                self._stop_requested = True
-            else:
+            if not isinstance(event, CloseRequested):
                 self._handle(event)
+            elif not asked:  # a system may ask twice for one click
+                asked = True
+                self._close_requested()
         self._keyboard._advance(dt)
         if self._stop_requested:
             return
         self._areas.point(self._mouse)
 
         self._time += dt
-        self._mixer.advance(dt)
+        self._advance_sound(dt)
         self._run_fixed_updates(dt)
         frame = Frame(self._frame_number, self._time, dt)
         self._frame_number += 1
-        for hook in self._hooks["update"]:
-            hook(frame)
+        scene = self._scene
+        self._timeline.advance(dt, lambda: not self._stop_requested)
+        if self._scene is scene:
+            scene._timeline.advance(dt, lambda: self._scene is scene and not self._stop_requested)
+        self._call("update", frame)
+        if self._fade is not None:
+            self._advance_fade(dt)
 
         self._camera._advance(dt)
         self._place_scene()
         if self._draws:
-            self._draw_list.set_layer(math.inf)
             self._canvas._active = True
             try:
+                for level, scene in enumerate(self._scene._stack()):
+                    self._draw_list.begin_level(
+                        level, scene._timeline, clickable=scene is self._scene
+                    )
+                    self._draw_list.set_layer(math.inf)
+                    for hook in scene._hooks["draw"]:
+                        hook(self._canvas)
                 for hook in self._hooks["draw"]:
                     hook(self._canvas)
             finally:
                 self._canvas._active = False
+            if self._fade is not None:
+                self._draw_list.cover(self._fade.color, self._fade.strength)
             self._draw_list.arrange()
             self._renderer.render(self._draw_list)
             if self._screenshots:
@@ -625,17 +705,82 @@ class Application:
             event = type(event)(event.button, *layout.to_canvas(event.x, event.y))
         elif isinstance(event, MouseMoveBy):
             event = MouseMoveBy(*layout.distance(event.dx, event.dy))
+        elif isinstance(event, (TouchDown, TouchMove, TouchUp)):
+            event = type(event)(event.finger, *layout.to_canvas(event.x, event.y))
+            for name, argument in apply_touch(self._touches, event):
+                self._call(name, argument)
+            return
+        elif isinstance(event, FileDropped):
+            self._call("file_drop", Path(event.path))
+            return
+        for name, argument in apply_joystick(self._joysticks, event):
+            self._call(name, argument)
         happened = apply_event(self._keyboard, self._mouse, self._gamepads, event)
         if isinstance(event, (MouseDown, MouseUp, FocusLost)):
             self._areas.handle(event, self._mouse)
+        if isinstance(event, FocusLost):
+            for touch in list(self._touches.values()):
+                happened += apply_touch(self._touches, TouchUp(touch.finger, touch.x, touch.y))
+            for joystick in self._joysticks.values():
+                happened += [
+                    ("joystick_release", JoystickEvent(joystick, button))
+                    for button in joystick._let_go()
+                ]
         for name, argument in happened:
-            hooks = self._hooks[name]
-            if hooks and name.startswith("mouse"):
+            if name.startswith("mouse") and (self._hooks[name] or self._scene._hooks[name]):
                 self._areas.point(self._mouse)  # so that area.hovered is right in them
-            for hook in hooks:
-                if self._stop_requested:
-                    return
-                hook(argument)
+            self._call(name, argument)
+
+    def _close_requested(self) -> None:
+        """The player closes the window. Any function that returns False prevents it."""
+        scene = self._scene
+        answers = [hook(None) for hook in (*self._hooks["close"], *scene._hooks["close"])]
+        if not any(answer is False for answer in answers):
+            self._stop_requested = True
+
+    def _advance_sound(self, dt: float) -> None:
+        self._mixer.advance(dt)
+
+    def _controllers_begin_frame(self) -> None:
+        self._gamepads.begin_frame()
+        for joystick in self._joysticks.values():
+            joystick._begin_frame()
+
+    def _controllers_end_step(self) -> None:
+        self._gamepads.end_step()
+        for joystick in self._joysticks.values():
+            joystick._end_step()
+
+    def _controllers_swap_step(self) -> None:
+        self._gamepads.swap_step()
+        for joystick in self._joysticks.values():
+            joystick._swap_step()
+
+    def _call(self, name: HookName, argument: object) -> None:
+        """Run the functions of the application, and then those of its scene.
+
+        If one of them switches to another scene, that one waits for what happens next. A key
+        that opens a menu can't close it again in the same moment.
+        """
+        scene = self._scene
+        for hook in self._hooks[name]:
+            if self._stop_requested:
+                return
+            hook(argument)
+        for hook in scene._hooks[name]:
+            if self._stop_requested or self._scene is not scene:
+                return
+            hook(argument)
+
+    def _advance_fade(self, dt: float) -> None:
+        fade = self._fade
+        assert fade is not None
+        fade.time += dt
+        if fade.time >= fade.seconds / 2 and not fade.switched:
+            fade.switched = True
+            self._switch(fade.scene)
+        if fade.time >= fade.seconds and self._fade is fade:
+            self._fade = None
 
     def _fit_window(self) -> None:
         """Adapt to a new size of the window: scale the picture, or change the canvas."""
@@ -671,14 +816,15 @@ class Application:
         draw_list.reset(self._background)
         draw_list.pixel_scale = self._display.pixel_scale if self._display is not None else 1.0
         self._camera._apply(draw_list)
-        self._scene._emit(draw_list)
+        for level, scene in enumerate(self._scene._stack()):
+            draw_list.begin_level(level, scene._timeline, clickable=scene is self._scene)
+            scene._emit(draw_list)
 
     def _run_fixed_updates(self, dt: float) -> None:
-        hooks = self._hooks["fixed_update"]
-        if not hooks:
+        if not (self._hooks["fixed_update"] or self._scene._hooks["fixed_update"]):
             self._keyboard._end_step()  # nobody is waiting for these changes
             self._mouse._end_step()
-            self._gamepads.end_step()
+            self._controllers_end_step()
             self._areas.end_step()
             return
         for _ in range(self._steps.take(dt)):
@@ -687,28 +833,54 @@ class Application:
             frame = self._steps.next()
             self._swap_step_input()
             try:
-                for hook in hooks:
-                    hook(frame)
+                self._call("fixed_update", frame)
             finally:
                 self._swap_step_input()
             self._keyboard._end_step()
             self._mouse._end_step()
-            self._gamepads.end_step()
+            self._controllers_end_step()
             self._areas.end_step()
 
     def _swap_step_input(self) -> None:
         self._keyboard._swap_step()
         self._mouse._swap_step()
-        self._gamepads.swap_step()
+        self._controllers_swap_step()
         self._areas.swap_step()
 
     def _update_pointer(self) -> None:
-        """Pass on changes to ``mouse.locked`` and ``mouse.visible``."""
-        wanted = (self._mouse._locked, self._mouse._visible)
-        if wanted != self._pointer:
-            assert self._window is not None
-            self._pointer = wanted
+        """Pass on changes to ``mouse.locked``, ``mouse.visible``, and ``mouse.pointer``."""
+        assert self._window is not None
+        if not self._window.has_pointer and not self._mouse._locked:
+            self._pointer = None  # another window may change it now
+            return
+        wanted = (self._mouse._locked, self._mouse._visible, self._mouse._pointer)
+        before, self._pointer = self._pointer, wanted
+        if before is None or wanted[:2] != before[:2]:
             self._window.set_pointer(locked=wanted[0], visible=wanted[1])
+        shape = wanted[2]
+        if before is not None and shape == before[2]:
+            return
+        if isinstance(shape, Pointer):
+            pixels = _straight(shape.image._region_pixels())
+            self._window.set_pointer_picture(pixels, *shape.image.size, shape.x, shape.y)
+        else:
+            self._window.set_pointer_shape(shape)
+
+
+class _Fade:
+    """A change of scenes that is going on."""
+
+    def __init__(self, scene: Scene, seconds: float, color: Color) -> None:
+        self.scene, self.seconds, self.color = scene, seconds, color
+        self.time = 0.0
+        self.switched = False
+
+    @property
+    def strength(self) -> float:
+        half = self.seconds / 2
+        if not half:
+            return 0.0
+        return min(max(self.time / half if self.time < half else 2 - self.time / half, 0.0), 1.0)
 
 
 def _yes_or_no(name: str, value: object) -> bool:
@@ -753,37 +925,3 @@ def create_app(
         width, height, title, background=background, fps=fps, backend=backend, vsync=vsync,
         fixed_rate=fixed_rate, resizable=resizable, fullscreen=fullscreen, scaling=scaling,
     )  # fmt: skip
-
-
-def _adapt_callback(
-    hook: _HookName, function: Callable[..., Any], argument: str | None
-) -> Callable[[Any], object]:
-    """Accept callbacks with or without the optional argument, and explain bad signatures."""
-    decorator = f"@app.on_{hook}"
-    if not callable(function):
-        raise TypeError(f"{decorator} must be used on a function, got {function!r}.")
-    try:
-        parameters = list(inspect.signature(function).parameters.values())
-    except (TypeError, ValueError):  # some builtins have no signature; trust the caller
-        return function if argument else (lambda _: function())
-
-    positional = [
-        p for p in parameters
-        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-    ]  # fmt: skip
-    required = [p for p in positional if p.default is inspect.Parameter.empty]
-    accepts_any = any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in parameters)
-    name = getattr(function, "__name__", "function")
-
-    if argument is None:
-        if required:
-            raise TypeError(f"{decorator} functions take no parameters, but {name}() needs some.")
-        return lambda _: function()
-    if len(required) > 1:
-        raise TypeError(
-            f"{decorator} functions take one optional parameter ({argument}), "
-            f"but {name}() needs {len(required)}."
-        )
-    if positional or accepts_any:
-        return function
-    return lambda _: function()

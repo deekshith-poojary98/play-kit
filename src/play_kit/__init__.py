@@ -11,6 +11,7 @@ def draw(canvas):
 app.start()
 """
 
+from .animation import Animation
 from .app import Application, create_app
 from .camera import Camera
 from .canvas import Canvas
@@ -23,6 +24,7 @@ from .errors import (
     ColorError,
     InputError,
     LifecycleError,
+    NetworkError,
     PlayKitError,
     ResourceError,
     SoundUnavailableWarning,
@@ -30,24 +32,34 @@ from .errors import (
 from .gamepad import Gamepad
 from .group import Group
 from .images import Image, Sprite, load_image
-from .input import GamepadEvent, Keyboard, Mouse, MouseEvent
+from .input import GamepadEvent, Keyboard, Mouse, MouseEvent, Pointer, Touch
+from .joystick import Joystick, JoystickEvent
+from .network import Connection, FoundGame, GameSearch, Host
 from .objects import Circle, Line, Rectangle, Shape, Visual
 from .overlap import find_overlaps
+from .particles import Particles
+from .physics import Body, Hit, Joint, Physics
 from .rendering.backend import BackendInfo
 from .scene import Scene
 from .shapes import Arc, Curve, Ellipse, Polygon
+from .side_window import SideWindow
 from .sound import Music, Playback, Sound, load_sound
 from .text import Font, Text, load_font
+from .tilemap import Blocked, TileMap
+from .timeline import Glide, Timer
 from .timing import Frame
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "Animation",
     "Application",
     "Arc",
     "BackendError",
     "BackendFallbackWarning",
     "BackendInfo",
+    "Blocked",
+    "Body",
     "Camera",
     "Canvas",
     "Circle",
@@ -55,33 +67,50 @@ __all__ = [
     "Color",
     "ColorError",
     "ColorLike",
+    "Connection",
     "Curve",
     "DisplayInfo",
     "Ellipse",
     "Font",
+    "FoundGame",
     "Frame",
+    "GameSearch",
     "Gamepad",
     "GamepadEvent",
+    "Glide",
     "Group",
+    "Hit",
+    "Host",
     "Image",
     "InputError",
+    "Joint",
+    "Joystick",
+    "JoystickEvent",
     "Keyboard",
     "LifecycleError",
     "Line",
     "Mouse",
     "MouseEvent",
     "Music",
+    "NetworkError",
+    "Particles",
+    "Physics",
     "PlayKitError",
     "Playback",
+    "Pointer",
     "Polygon",
     "Rectangle",
     "ResourceError",
     "Scene",
     "Shape",
+    "SideWindow",
     "Sound",
     "SoundUnavailableWarning",
     "Sprite",
     "Text",
+    "TileMap",
+    "Timer",
+    "Touch",
     "Visual",
     "__version__",
     "create_app",

@@ -9,8 +9,8 @@ contacts and joints that act like very stiff springs, followed by a pass without
 that removes the speed it added (the "soft step" method of Box2D 3). That keeps stacks
 still and chains together with few passes, which matters in Python. Impulses of the last
 step are the first guess for the next one. Bodies at rest sleep: they cost almost nothing
-until something touches them. Objects fast enough to jump over a thin wall in one step are
-stopped at it.
+until something touches them. Fast objects are moved along their way before the step, to find
+what they will hit: they neither sink into things nor jump over thin walls.
 
 The unit of length is the pixel, of time the second, and of angle, inside, the radian.
 """
@@ -18,19 +18,21 @@ The unit of length is the pixel, of time the second, and of angle, inside, the r
 from __future__ import annotations
 
 import inspect
+import itertools
 import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from .objects import Visual, _flag, _number, _point, _shown, _size
-from .overlap import Part, _leaves, _signed_area
+from .overlap import Boxes, Part, _leaves, _signed_area
 
 Point = tuple[float, float]
 Callback = TypeVar("Callback", bound=Callable[..., Any])
 
 SUBSTEPS = 4
 MARGIN = 2.0
+_MANY_PARTS = 16
 """Contacts exist before objects touch, when they are this close."""
 SLOP = 0.1
 """Objects at rest sink in by about this much, so that their contact does not flicker."""
@@ -39,6 +41,7 @@ _BOUNCE_SPEED = 40.0  # slower impacts do not bounce, or things would never come
 _REST_SPEED, _REST_SPIN = 6.0, 0.06
 _REST_TIME = 0.5
 _FASTEST = 20_000.0
+_FASTEST_SPIN = 150.0  # radians per second
 _GROUND = math.cos(math.radians(50))
 _AREA_PER_MASS = 1000.0
 MAX_STEP = 0.1
@@ -93,12 +96,11 @@ class Body:
         "_parts",
         "_physics",
         "_placed",
-        "_reach",
         "_rest",
         "_shape_key",
         "_sleeping",
-        "_smallest",
         "_solid",
+        "_tree",
         "_turned",
         "_turns",
         "_visual",
@@ -142,7 +144,9 @@ class Body:
         self._rest = 0.0
         self._sleeping = False
         self._grounded = False
+        self._parts: list[Part] = []
         self._world: list[_WorldPart] = []
+        self._tree: Boxes | None = None  # only with many parts, such as those of a tile map
         self._world_key: tuple[float, float, float] | None = None
         self._shape_key: tuple[object, ...] = ()
         self.box = (0.0, 0.0, 0.0, 0.0)
@@ -158,7 +162,7 @@ class Body:
     @property
     def mass(self) -> float:
         """How heavy it is: its area times its density. A 40 x 40 square weighs 1.6."""
-        return self._mass
+        return self._mass * self._density
 
     @property
     def fixed(self) -> bool:
@@ -322,6 +326,12 @@ class Body:
 
     # Inside ----------------------------------------------------------------------
 
+    def _near(self, box: tuple[float, float, float, float], reach: float) -> Iterable[int]:
+        """The numbers of the parts that come close to a box."""
+        if self._tree is None:
+            return range(len(self._world))
+        return self._tree.near(box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach)
+
     def _read_shape(self) -> None:
         """Work out the shape and weight from the visual, where it is now."""
         visual = self._visual
@@ -341,6 +351,9 @@ class Body:
                     )  # fmt: skip
                     if len(points) >= 3:
                         parts.append(points)
+        if not parts and visual._version and self._parts:
+            # The last solid tile of a map is gone: it is still there, but touches nothing.
+            parts = [(0.0, 0.0, 1e-3)]
         if not parts:
             raise ValueError(f"Physics needs objects with a size, got {_shown(visual)}.")
         area = cx = cy = 0.0
@@ -363,18 +376,13 @@ class Body:
         self._center = (cx, cy)
         self._mass = area / _AREA_PER_MASS
         self._inertia = inertia / _AREA_PER_MASS
-        self._reach = max(_part_reach(part) for part in moved)
-        self._smallest = min(_part_width(part) for part in moved) / 2
         self._shape_key = _shape_key(visual)
         self._weigh()
         self._read_place()
 
     def _weigh(self) -> None:
-        area_mass = self._mass
-        if self._shape_key and self._shape_key[-1] != self._density:
-            pass
         still = self._fixed
-        self._inverse_mass = 0.0 if still else 1.0 / (area_mass * self._density)
+        self._inverse_mass = 0.0 if still else 1.0 / (self._mass * self._density)
         self._inverse_inertia = (
             0.0 if still or not self._turns else 1.0 / (self._inertia * self._density)
         )
@@ -424,6 +432,7 @@ class Body:
                 box = (min(xs), min(ys), max(xs), max(ys))
                 world.append(_WorldPart(points, normals, None, box))
         self._world = world
+        self._tree = Boxes([part.box for part in world]) if len(world) > _MANY_PARTS else None
         boxes = [part.box for part in world]
         self.box = (
             min(b[0] for b in boxes), min(b[1] for b in boxes),
@@ -450,6 +459,13 @@ class _WorldPart:
         self.circle = circle
         self.box = box
 
+    def moved(self, dx: float, dy: float) -> _WorldPart:
+        circle = self.circle
+        if circle is not None:
+            circle = (circle[0] + dx, circle[1] + dy, circle[2])
+        points = [(x + dx, y + dy) for x, y in self.points]
+        return _WorldPart(points, self.normals, circle, self.box)
+
 
 # Shapes and their weight -------------------------------------------------------------------
 
@@ -474,7 +490,7 @@ def _mass_of(part: Part) -> tuple[float, float, float, float]:
         return area, part[0], part[1], area * part[2] ** 2 / 2
     ox, oy = part[0]
     area = cx = cy = inertia = 0.0
-    for (ax, ay), (bx, by) in zip(part[1:-1], part[2:], strict=True):
+    for (ax, ay), (bx, by) in itertools.pairwise(part[1:]):
         ax, ay, bx, by = ax - ox, ay - oy, bx - ox, by - oy
         cross = ax * by - ay * bx
         area += cross / 2
@@ -486,27 +502,9 @@ def _mass_of(part: Part) -> tuple[float, float, float, float]:
     return area, ox + cx, oy + cy, inertia - area * (cx * cx + cy * cy)
 
 
-def _part_reach(part: Part) -> float:
-    if isinstance(part, tuple):
-        return math.hypot(part[0], part[1]) + part[2]
-    return max(math.hypot(x, y) for x, y in part)
-
-
-def _part_width(part: Part) -> float:
-    """The smallest distance between two parallel lines around a part."""
-    if isinstance(part, tuple):
-        return 2 * part[2]
-    best = math.inf
-    for (ax, ay), (bx, by) in zip(part, part[1:] + part[:1], strict=True):
-        size = math.hypot(bx - ax, by - ay)
-        best = min(best, max(((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / size
-                             for px, py in part))  # fmt: skip
-    return best
-
-
 def _shape_key(visual: Visual) -> tuple[object, ...]:
     """Something that changes when the shape does. (Not for changes inside a group.)"""
-    return (visual.width, visual.height)
+    return (visual.width, visual.height, visual._version)
 
 
 # Contacts ----------------------------------------------------------------------------------
@@ -532,7 +530,7 @@ class _ContactPoint:
 class _Contact:
     """What two parts of two bodies do to each other. The normal points from a to b."""
 
-    __slots__ = ("a", "b", "friction", "nx", "ny", "points", "solid", "touching")
+    __slots__ = ("a", "b", "friction", "nx", "ny", "points", "solid", "speed", "touching")
 
     def __init__(self, a: Body, b: Body) -> None:
         self.a, self.b = a, b
@@ -540,6 +538,7 @@ class _Contact:
         self.points: list[_ContactPoint] = []
         self.friction = 0.0
         self.solid = True
+        self.speed = 0.0  # how fast the bodies come together, before the step
         self.touching = False
 
 
@@ -556,6 +555,35 @@ def _collide(first: _WorldPart, second: _WorldPart, margin: float) -> _Found | N
     if second.circle is not None:
         return _polygon_circle(first, second.circle, margin)
     return _polygons(first, second, margin)
+
+
+def _sweep(
+    first: _WorldPart, second: _WorldPart, vx: float, vy: float, dt: float
+) -> tuple[_Found, float, float] | None:
+    """What ``second`` will touch if it moves with this speed, seen from ``first``.
+
+    It is moved on by the free space again and again, until there is none (conservative
+    advancement). Returns the contact there, and how far it had to move.
+    """
+    margin = math.hypot(vx, vy) * dt + MARGIN
+    time = 0.0
+    part = second
+    for _ in range(12):
+        found = _collide(first, part, margin)
+        if found is None:
+            return None
+        nx, ny, points = found
+        gap = min(point[3] for point in points)
+        if gap <= MARGIN / 2:
+            return found, vx * time, vy * time
+        closing = -(vx * nx + vy * ny)
+        if closing <= 0.0:
+            return None
+        time += (gap - MARGIN / 4) / closing
+        if time > dt:
+            return None
+        part = second.moved(vx * time, vy * time)
+    return None
 
 
 def _circles(
@@ -679,9 +707,7 @@ class Joint:
 
     __slots__ = ("_a", "_b", "_broken", "_local_a", "_local_b", "_physics")
 
-    def __init__(
-        self, physics: Physics, a: Body, b: Body | None, at_a: Point, at_b: Point
-    ) -> None:
+    def __init__(self, physics: Physics, a: Body, b: Body | None, at_a: Point, at_b: Point) -> None:
         self._physics = physics
         self._a, self._b = a, b
         self._local_a = _to_local(a, at_a)
@@ -891,7 +917,7 @@ class Physics:
     """
 
     def __init__(self, gravity: float | Point = 900.0) -> None:
-        self.gravity = gravity  # type: ignore[assignment]  # the setter also takes a number
+        self.gravity = gravity
         self._bodies: dict[Visual, Body] = {}
         self._contacts: dict[_Key, _Contact] = {}
         self._joints: list[Joint] = []
@@ -1005,9 +1031,7 @@ class Physics:
         at = (_number("x", x), _number("y", y))
         return self._join(_Pin(self, a, b, at, at))
 
-    def rope(
-        self, first: Visual, second: Visual | Point, length: float | None = None
-    ) -> Joint:
+    def rope(self, first: Visual, second: Visual | Point, length: float | None = None) -> Joint:
         """Tie two objects together. They can come closer, but not farther apart than
         ``length``, which is their distance now unless you say otherwise.
 
@@ -1150,6 +1174,12 @@ class Physics:
             body._world_key = None
             body._read_shape()
             self._disturb(body)
+            body._settle()
+            left, top, right, bottom = body.box
+            for other in self._bodies.values():  # it may have grown into others
+                box = other.box
+                if box[0] < right and box[2] > left and box[1] < bottom and box[3] > top:
+                    other.wake()
         elif body._placed != (visual._x, visual._y, visual._rotation):
             body._read_place()
             self._disturb(body)
@@ -1170,7 +1200,12 @@ class Physics:
         bodies = list(self._bodies.values())
         for body in bodies:
             self._refresh(body)
-        hits = self._find_contacts(bodies, dt)
+        for joint in self._joints:
+            if joint._b is not None:
+                for body, tied in ((joint._a, joint._b), (joint._b, joint._a)):
+                    if body._sleeping and not _idle(tied):
+                        self._wake(body)
+        touched = self._find_contacts(bodies, dt)
         moving = [
             body for body in bodies
             if not body._sleeping
@@ -1188,61 +1223,61 @@ class Physics:
         gx, gy = self._gravity
         size = math.hypot(gx, gy)
         down = (gx / size, gy / size) if size else (0.0, 1.0)
-        self._finish(moving, down, dt)
-        return hits
+        return self._finish(moving, down, dt, touched)
 
-    def _find_contacts(self, bodies: list[Body], dt: float) -> list[Hit]:
+    def _find_contacts(self, bodies: list[Body], dt: float) -> set[tuple[int, int]]:
+        """Find every contact of this step. Returns the pairs that touched before."""
+        entries = []
+        gx, gy = abs(self._gravity[0]) * dt * dt, abs(self._gravity[1]) * dt * dt
         for body in bodies:
             body._settle()
-        order = sorted(bodies, key=_left_side)
-        before, self._contacts = self._contacts, {}
-        found: dict[_Key, _Contact] = {}
-        connected = {
+            left, top, right, bottom = body.box
+            dx, dy = body._vx * dt, body._vy * dt  # including where it is going
+            extra = 0.0 if _idle(body) else MARGIN
+            entries.append((
+                left + min(dx, 0.0) - gx - extra, top + min(dy, 0.0) - gy - extra,
+                right + max(dx, 0.0) + gx + extra, bottom + max(dy, 0.0) + gy + extra, body,
+            ))  # fmt: skip
+        entries.sort(key=_left_side)
+        before, found = self._contacts, dict[_Key, _Contact]()
+        known: dict[tuple[int, int], list[_Key]] = {}
+        for key in before:
+            known.setdefault((key[0], key[1]), []).append(key)
+        apart = {
             (min(j._a._index, j._b._index), max(j._a._index, j._b._index))
             for j in self._joints
             if j._b is not None and isinstance(j, _Pin)
-        }
-        hits: list[Hit] = []
-        touched = {(key[0], key[1]) for key, contact in before.items() if contact.touching}
-        waiting: list[Body] = []
-        for one in order:
-            left, top, _, bottom = one.box
-            left -= MARGIN
-            waiting = [other for other in waiting if other.box[2] >= left]
-            still = _idle(one)
-            for other in waiting:
-                box = other.box
-                if box[1] - MARGIN > bottom or box[3] + MARGIN < top:
-                    continue
-                if still and _idle(other):
-                    # Nothing changes between two bodies at rest: keep what was known.
-                    self._keep(before, found, one, other)
-                    continue
-                if not (one._inverse_mass or other._inverse_mass) and one._solid and other._solid:
+        } | self._ignored
+        waiting: list[tuple[float, float, float, float, Body]] = []
+        for entry in entries:
+            left, top, _, bottom, one = entry
+            waiting = [other for other in waiting if other[2] >= left]
+            for _, other_top, _, other_bottom, other in waiting:
+                if other_top > bottom or other_bottom < top:
                     continue
                 a, b = (one, other) if one._index < other._index else (other, one)
-                pair = (a._index, b._index)
-                if pair in self._ignored or pair in connected:
-                    continue
-                self._compare(a, b, before, found, touched, hits)
-            waiting.append(one)
+                if _idle(a) and _idle(b):
+                    self._keep(known, before, found, a, b)
+                elif (a._inverse_mass or b._inverse_mass or not (a._solid and b._solid)) and (
+                    not apart or (a._index, b._index) not in apart
+                ):
+                    self._compare(a, b, before, found, dt)
+            waiting.append(entry)
         # In order of the bodies, so that the result does not depend on where things are.
         self._contacts = dict(sorted(found.items()))
-        return hits
+        return {(key[0], key[1]) for key, contact in before.items() if contact.touching}
 
     @staticmethod
     def _keep(
-        before: dict[_Key, _Contact], found: dict[_Key, _Contact], one: Body, other: Body
+        known: dict[tuple[int, int], list[_Key]],
+        before: dict[_Key, _Contact],
+        found: dict[_Key, _Contact],
+        a: Body,
+        b: Body,
     ) -> None:
-        if not before or not (one._inverse_mass or other._inverse_mass):
-            return
-        a, b = (one, other) if one._index < other._index else (other, one)
-        for i in range(len(a._parts)):
-            for j in range(len(b._parts)):
-                key = (a._index, b._index, i, j)
-                contact = before.get(key)
-                if contact is not None:
-                    found[key] = contact
+        """Nothing changes between two bodies at rest: keep what was known."""
+        for key in known.get((a._index, b._index), ()):
+            found[key] = before[key]
 
     def _compare(
         self,
@@ -1250,57 +1285,79 @@ class Physics:
         b: Body,
         before: dict[_Key, _Contact],
         found: dict[_Key, _Contact],
-        touched: set[tuple[int, int]],
-        hits: list[Hit],
+        dt: float,
     ) -> None:
-        for i, first in enumerate(a._world):
-            box = first.box
-            for j, second in enumerate(b._world):
-                other = second.box
+        vx, vy = b._vx - a._vx, b._vy - a._vy
+        gravity = (b._gravity if b._inverse_mass else 0.0) - (
+            a._gravity if a._inverse_mass else 0.0
+        )
+        vx += self._gravity[0] * gravity * dt
+        vy += self._gravity[1] * gravity * dt
+        fast = a._solid and b._solid and math.hypot(vx, vy) * dt > MARGIN
+        reach = math.hypot(vx, vy) * dt + MARGIN if fast else MARGIN
+        for i in a._near(b.box, reach):
+            first = a._world[i]
+            left, top, right, bottom = first.box
+            for j in b._near(first.box, reach):
+                second = b._world[j]
+                box = second.box
                 if (
-                    other[0] - MARGIN > box[2] or other[2] + MARGIN < box[0]
-                    or other[1] - MARGIN > box[3] or other[3] + MARGIN < box[1]
+                    box[0] - reach > right or box[2] + reach < left
+                    or box[1] - reach > bottom or box[3] + reach < top
                 ):  # fmt: skip
                     continue
                 result = _collide(first, second, MARGIN)
+                dx = dy = 0.0
                 if result is None:
-                    continue
+                    swept = _sweep(first, second, vx, vy, dt) if fast else None
+                    if swept is None:
+                        continue
+                    result, dx, dy = swept
                 key = (a._index, b._index, i, j)
-                old = before.get(key)
-                contact = _Contact(a, b)
-                contact.nx, contact.ny, points = result
-                contact.solid = a._solid and b._solid
-                contact.friction = math.sqrt(a._friction * b._friction)
-                bounce = max(a._bounce, b._bounce)
-                known = {} if old is None else {point.name: point for point in old.points}
-                for name, x, y, gap in points:
-                    point = _ContactPoint(name, x, y, gap, a, b)
-                    last = known.get(name)
-                    if last is not None:
-                        point.press, point.rub = last.press, last.rub
-                    contact.points.append(point)
-                    speed = -_approach(contact, point)
-                    # Judged by the speed before the hit, which the solver then removes.
-                    point.arrival = speed * bounce if speed > _BOUNCE_SPEED else 0.0
-                    if gap <= SLOP or (contact.solid and speed * (1 / 60) > gap):
-                        contact.touching = True
-                if contact.solid:
-                    for body, against in ((a, b), (b, a)):
-                        if body._sleeping and not _idle(against):
-                            self._wake(body)
-                found[key] = contact
-                if contact.touching and (a._index, b._index) not in touched:
-                    touched.add((a._index, b._index))
-                    deepest = min(points, key=lambda point: point[3])
-                    speed = max(0.0, max(-_approach(contact, p) for p in contact.points))
-                    hits.append(Hit(a._visual, b._visual, deepest[1], deepest[2], speed))
+                found[key] = self._contact(a, b, result, dx, dy, before.get(key), dt)
+
+    def _contact(
+        self,
+        a: Body,
+        b: Body,
+        result: _Found,
+        dx: float,
+        dy: float,
+        old: _Contact | None,
+        dt: float,
+    ) -> _Contact:
+        contact = _Contact(a, b)
+        contact.nx, contact.ny, points = result
+        contact.solid = a._solid and b._solid
+        contact.friction = math.sqrt(a._friction * b._friction)
+        bounce = max(a._bounce, b._bounce)
+        known = {} if old is None else {point.name: point for point in old.points}
+        ahead = dx * contact.nx + dy * contact.ny
+        for name, x, y, gap in points:
+            point = _ContactPoint(name, x, y, gap - ahead, a, b)
+            point.xb -= dx
+            point.yb -= dy
+            last = known.get(name)
+            if last is not None:
+                point.press, point.rub = last.press, last.rub
+            contact.points.append(point)
+            speed = -_approach(contact, point)
+            contact.speed = max(contact.speed, speed)
+            # Judged by the speed before the hit, which the solver then removes.
+            point.arrival = speed * bounce if speed > _BOUNCE_SPEED else 0.0
+        nearest = min(point.gap for point in contact.points)
+        if contact.solid and nearest <= SLOP + max(contact.speed, 0.0) * dt:
+            for body, against in ((a, b), (b, a)):
+                if body._sleeping and not _idle(against):
+                    self._wake(body)
+        return contact
 
     def _solve(
         self, moving: list[Body], contacts: list[_Contact], joints: list[Joint], dt: float
     ) -> None:
         h = dt / SUBSTEPS
         gx, gy = self._gravity[0] * h, self._gravity[1] * h
-        hertz = min(30.0, 0.25 / h)
+        hertz = min(60.0, 0.25 / h)
         between = _soft(hertz, 10.0, h)
         against_fixed = _soft(2 * hertz, 10.0, h)
         work = []
@@ -1334,6 +1391,8 @@ class Physics:
                     if speed > _FASTEST:
                         body._vx *= _FASTEST / speed
                         body._vy *= _FASTEST / speed
+                    if abs(body._w) > _FASTEST_SPIN:
+                        body._w = math.copysign(_FASTEST_SPIN, body._w)
             for joint in joints:
                 joint._prepare(h)
             for contact, _ in work:
@@ -1357,21 +1416,35 @@ class Physics:
         for contact, _ in work:
             _bounce_back(contact)
 
-    def _finish(self, moving: list[Body], down: Point, dt: float) -> None:
-        """Write the result to the visuals, and let bodies at rest fall asleep."""
+    def _finish(
+        self, moving: list[Body], down: Point, dt: float, touched: set[tuple[int, int]]
+    ) -> list[Hit]:
+        """Write the result to the visuals, report hits, and let bodies at rest sleep."""
         for body in moving:
-            if body._inverse_mass and math.hypot(body._dx, body._dy) > body._smallest:
-                self._stop_at_walls(body)
+            if body._inverse_mass and body._solid:
+                self._stay_on_this_side(body)
             body._write_place()
             body._grounded = False
+        hits: list[Hit] = []
         groups = _Groups()
         for contact in self._contacts.values():
             a, b = contact.a, contact.b
-            if not contact.solid:
-                continue
-            if contact.touching or any(point.most > 0 for point in contact.points):
-                contact.touching = True
+            if not (_idle(a) and _idle(b)):
+                near = any(point.gap <= SLOP or point.most > 0 for point in contact.points)
+                pair = (a._index, b._index)
+                if near and pair not in touched:
+                    touched.add(pair)
+                    point = min(contact.points, key=lambda point: point.gap)
+                    x, y = b._x + point.xb, b._y + point.yb
+                    hits.append(Hit(a._visual, b._visual, x, y, max(contact.speed, 0.0)))
+                # A tiny gap for one step, as in a stack that settles, is not the end of it.
+                contact.touching = near or (
+                    pair in touched and any(point.gap <= MARGIN / 2 for point in contact.points)
+                )
+            if contact.solid and contact.touching:
                 along = contact.nx * down[0] + contact.ny * down[1]
+                if min(_approach(contact, point) for point in contact.points) > _BOUNCE_SPEED:
+                    along = 0.0  # it is jumping off
                 if along > _GROUND:
                     a._grounded = True
                 elif along < -_GROUND:
@@ -1398,15 +1471,19 @@ class Physics:
                     body._sleeping = True
                     body._vx = body._vy = body._w = 0.0
                     self._islands[id(body)] = members
+        return hits
 
-    def _stop_at_walls(self, body: Body) -> None:
-        """Bring back a body that was fast enough to jump over something."""
+    def _stay_on_this_side(self, body: Body) -> None:
+        """Bring back a body whose center went into something fixed: a hard hit on one corner
+        can spin the rest of it across a thin wall."""
+        dx, dy = body._dx, body._dy
+        if abs(dx) + abs(dy) < MARGIN:
+            return
         end = (body._x, body._y)
-        start = (end[0] - body._dx, end[1] - body._dy)
+        start = (end[0] - dx, end[1] - dy)
         nearest = 1.0
         for other in self._bodies.values():
-            pair = (min(body._index, other._index), max(body._index, other._index))
-            if other is body or not (other._solid and body._solid) or pair in self._ignored:
+            if other._inverse_mass or not other._solid:
                 continue
             left, top, right, bottom = other.box
             if (
@@ -1414,14 +1491,13 @@ class Physics:
                 or max(start[1], end[1]) < top or min(start[1], end[1]) > bottom
             ):  # fmt: skip
                 continue
-            part = _ray(other, start, end)
+            pair = (min(body._index, other._index), max(body._index, other._index))
+            part = None if pair in self._ignored else _ray(other, start, end)
             if part is not None:
                 nearest = min(nearest, part)
         if nearest < 1.0:
-            way = math.hypot(body._dx, body._dy)
-            part = max(nearest - body._smallest * 0.9 / way, 0.0)
-            body._x = start[0] + body._dx * part
-            body._y = start[1] + body._dy * part
+            part = max(nearest - 1.0 / math.hypot(dx, dy), 0.0)
+            body._x, body._y = start[0] + dx * part, start[1] + dy * part
 
     def __repr__(self) -> str:
         return f"<Physics with {len(self._bodies)} bodies and {len(self._joints)} joints>"
@@ -1444,8 +1520,8 @@ class _Groups:
             self._up[id(b)] = a
 
 
-def _left_side(body: Body) -> float:
-    return body.box[0]
+def _left_side(entry: tuple[float, float, float, float, Body]) -> float:
+    return entry[0]
 
 
 def _idle(body: Body) -> bool:
@@ -1554,7 +1630,9 @@ def _ray(body: Body, start: Point, end: Point) -> float | None:
     x, y = start
     dx, dy = end[0] - x, end[1] - y
     best: float | None = None
-    for part in body._world:
+    around = (min(x, end[0]), min(y, end[1]), max(x, end[0]), max(y, end[1]))
+    for index in body._near(around, 0.0):
+        part = body._world[index]
         if part.circle is not None:
             cx, cy, r = part.circle
             fx, fy = x - cx, y - cy

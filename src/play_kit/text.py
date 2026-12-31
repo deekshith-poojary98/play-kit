@@ -451,8 +451,11 @@ class Text(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(
+            x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
+        )
         self._font = _as_font(font)
         self._text = _validate_text(text, self._font)
         self._size = _positive_size(size)

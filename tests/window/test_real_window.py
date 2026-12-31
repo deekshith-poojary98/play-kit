@@ -190,7 +190,7 @@ def test_a_second_window_is_refused_with_a_clear_error(backend: str) -> None:
     first.start()
     (error,) = outcome
     assert isinstance(error, pk.LifecycleError)
-    assert "one window at a time" in str(error)
+    assert "Only one application can run at a time" in str(error)
     assert not isinstance(error, pk.BackendError)  # and it was not mistaken for a GPU failure
     assert not second.is_running
 
@@ -444,6 +444,9 @@ class ReplyingSDL:
 
     def opengl_version(self) -> tuple[int, int] | None:
         return (3, 3)
+
+    def current_context(self) -> tuple[int, int] | None:
+        return None
 
 
 class LegacyDriverSDL(ReplyingSDL):

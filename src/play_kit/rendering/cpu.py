@@ -39,6 +39,7 @@ from ..errors import BackendError, LifecycleError
 from .backend import BackendKind
 from .drawlist import (
     BATCH_VERTICES,
+    GLOW,
     KIND_CIRCLE,
     KIND_CURVE,
     KIND_IMAGE,
@@ -68,6 +69,7 @@ _POLYGON_SUBPIXEL = 4  # polygon masks are rasterized at 4x, so positions snap t
 _POLYGON_FINE_PIXELS = 256 * 256  # larger polygon masks are rasterized at 2x instead of 4x
 _POLYGON_CACHE = 512
 _POLYGON_CACHE_PIXELS = 16 * 1024 * 1024  # of all masks together: large ones are few
+_TEXEL_ERROR = 1e-4
 _TRANSFORM_CACHE = 256
 
 Rgba = tuple[int, int, int, int]
@@ -112,6 +114,7 @@ class SoftwareBackend:
         self._transformed: dict[tuple[object, ...], pygame.Surface] = {}
         self._polygon_masks: dict[tuple[object, ...], _Mask] = {}
         self._polygon_pixels = 0
+        self._blend = pygame.BLEND_PREMULTIPLIED  # or added like light, for `GLOW`
         self._closed = False
         self._release_token, self._release_queue = register_renderer()
         weakref.finalize(self, unregister_renderer, self._release_token)
@@ -150,15 +153,22 @@ class SoftwareBackend:
         if not self._release_queue.empty():
             self._release_images(drain(self._release_queue))
         r, g, b, _ = draw_list.clear_color._unit
+        if self._bars:
+            self._target.fill((0, 0, 0))
+        self._surface.fill((_byte(r), _byte(g), _byte(b)))
+        self.render_onto(draw_list)
+
+    def render_onto(self, draw_list: DrawList) -> None:
+        """Draw over what is there, without clearing it."""
         try:
-            if self._bars:
-                self._target.fill((0, 0, 0))
-            self._surface.fill((_byte(r), _byte(g), _byte(b)))
             if draw_list.images or draw_list.polygon_runs or draw_list.clips:
                 self._render_mixed(draw_list)
             else:
                 for record in _RECORD.iter_unpack(draw_list.data):
-                    self._draw_shape(record)
+                    if record[4] >= GLOW:
+                        self._draw_glow(record)
+                    else:
+                        self._draw_shape(record)
         except pygame.error as exc:
             raise BackendError(f"The CPU renderer failed while drawing: {exc}") from exc
 
@@ -183,6 +193,7 @@ class SoftwareBackend:
             self._render_records(draw_list)
         finally:
             self._surface.set_clip(None)
+            self._blend = pygame.BLEND_PREMULTIPLIED
 
     def _render_records(self, draw_list: DrawList) -> None:
         images, runs, clips = draw_list.images, draw_list.polygon_runs, draw_list.clips
@@ -190,6 +201,12 @@ class SoftwareBackend:
         layout = Layout((1, 1), (1, 1), 1.0, self._scale, 0, 0, *self._bounds.size)
         for index, record in enumerate(_RECORD.iter_unpack(draw_list.data)):
             kind = record[4]
+            if kind >= GLOW:
+                self._blend = pygame.BLEND_RGB_ADD
+                kind -= GLOW
+                record = (*record[:4], kind, *record[5:])
+            else:
+                self._blend = pygame.BLEND_PREMULTIPLIED
             while clip < len(clips) and clips[clip][0] <= index:
                 area = clips[clip][1]
                 self._surface.set_clip(None if area is None else layout.physical(area))
@@ -207,6 +224,13 @@ class SoftwareBackend:
                 self._draw_polygon(record, points)
             else:
                 self._draw_shape(record)
+
+    def _draw_glow(self, record: tuple[float, ...]) -> None:
+        self._blend = pygame.BLEND_RGB_ADD
+        try:
+            self._draw_shape((*record[:4], record[4] - GLOW, *record[5:]))
+        finally:
+            self._blend = pygame.BLEND_PREMULTIPLIED
 
     def _release_images(self, image_ids: list[int]) -> None:
         released = set(image_ids)
@@ -237,7 +261,13 @@ class SoftwareBackend:
             return
         # Whole texels covering the source, scaled by the same factor, and shifted so the
         # source rectangle itself lands on the destination.
-        crop = (math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1))
+        # Rounding errors must not add a texel: that would stretch a narrow image a lot.
+        crop = (
+            math.floor(x0 + _TEXEL_ERROR), math.floor(y0 + _TEXEL_ERROR),
+            math.ceil(x1 - _TEXEL_ERROR), math.ceil(y1 - _TEXEL_ERROR),
+        )  # fmt: skip
+        if crop[2] <= crop[0] or crop[3] <= crop[1]:
+            crop = (math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1))
         per_x, per_y = 2.0 * hw / (x1 - x0), 2.0 * hh / (y1 - y0)
         size = (round((crop[2] - crop[0]) * per_x), round((crop[3] - crop[1]) * per_y))
         du = ((crop[0] + crop[2]) - (x0 + x1)) / 2.0 * per_x * (-1.0 if right < left else 1.0)
@@ -256,7 +286,9 @@ class SoftwareBackend:
         if self._versions.get(image.id, image.version) != image.version:
             self._release_images([image.id])
         look = tint or (red, green, blue, alpha, flash, record[7])
-        key = (image.id, crop, flips, size, rotation, smooth, look)
+        # Turned pictures get empty corners in the color of a texel. That only shows as light.
+        clean = rotation != 0.0 and self._blend != pygame.BLEND_PREMULTIPLIED
+        key = (image.id, crop, flips, size, rotation, smooth, look, clean)
         surface = self._transformed.get(key)
         if surface is None:
             surface = self._transform_image(
@@ -268,12 +300,14 @@ class SoftwareBackend:
                 color = int(record[7])
                 target = (color >> 16, color >> 8 & 255, color & 255)
                 surface = _brighten(surface, (red, green, blue), alpha, flash / 255.0, target)
+            if clean:
+                surface.blit(_white(surface), (0, 0), special_flags=pygame.BLEND_RGB_MIN)
             if len(self._transformed) >= _TRANSFORM_CACHE:
                 self._transformed.clear()
             self._transformed[key] = surface
         w, h = surface.get_size()
         position = (math.floor(cx - w / 2 + 0.5), math.floor(cy - h / 2 + 0.5))
-        self._surface.blit(surface, position, special_flags=pygame.BLEND_PREMULTIPLIED)
+        self._surface.blit(surface, position, special_flags=self._blend)
 
     def _transform_image(
         self,
@@ -363,7 +397,7 @@ class SoftwareBackend:
         fill = _rgba(record[8], record[9], record[10], record[11])
         line = _rgba(record[12], record[13], record[14], record[15]) if mask[1] else None
         surface, left, top = _color_mask(mask, fill, line)
-        self._surface.blit(surface, (ix + left, iy + top), special_flags=pygame.BLEND_PREMULTIPLIED)
+        self._surface.blit(surface, (ix + left, iy + top), special_flags=self._blend)
 
     def _draw_shape(self, record: tuple[float, ...]) -> None:
         x, y, hw, hh, kind, rotation, outline_width = record[:7]
@@ -391,6 +425,7 @@ class SoftwareBackend:
                 return
 
         opaque = fill_alpha >= 1.0 and (outline_width == 0 or outline_alpha >= 1.0)
+        opaque = opaque and self._blend == pygame.BLEND_PREMULTIPLIED
         if opaque:
             target = self._surface
             area = self._bounds
@@ -415,7 +450,7 @@ class SoftwareBackend:
             _draw_rotated_box(target, area, x, y, hw, hh, rotation, fill, outline, outline_width)
 
         if not opaque:
-            self._surface.blit(target, area.topleft, area, pygame.BLEND_PREMULTIPLIED)
+            self._surface.blit(target, area.topleft, area, self._blend)
 
     def _shape_bounds(
         self, x: float, y: float, hw: float, hh: float, rotation: float
@@ -465,7 +500,7 @@ class SoftwareBackend:
                 color = _coverage(d, ow, fill, line)
                 if color[3]:
                     scratch.fill(color, (left, top, right - left, bottom - top))
-        self._surface.blit(scratch, area.topleft, area, pygame.BLEND_PREMULTIPLIED)
+        self._surface.blit(scratch, area.topleft, area, self._blend)
 
     def _draw_stamp(
         self, record: tuple[float, ...], x: float, y: float, hw: float, hh: float, ow: float
@@ -495,7 +530,7 @@ class SoftwareBackend:
                 self._stamps.clear()
             stamp = self._stamps[key] = _color_mask(mask, fill, line)
         surface, ox, oy = stamp
-        self._surface.blit(surface, (ix + ox, iy + oy), special_flags=pygame.BLEND_PREMULTIPLIED)
+        self._surface.blit(surface, (ix + ox, iy + oy), special_flags=self._blend)
 
 
 def _byte(unit: float) -> int:
@@ -504,6 +539,13 @@ def _byte(unit: float) -> int:
 
 def _rgba(r: float, g: float, b: float, a: float) -> Rgba:
     return (int(r * 255.0 + 0.5), int(g * 255.0 + 0.5), int(b * 255.0 + 0.5), int(a * 255.0 + 0.5))
+
+
+def _white(surface: pygame.Surface) -> pygame.Surface:
+    """The same picture in white, premultiplied: no color can be more than that."""
+    white = surface.copy()
+    white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    return white.premul_alpha()
 
 
 def _brighten(
@@ -515,9 +557,7 @@ def _brighten(
     surface twice and half of it. A premultiplied color may not exceed its alpha, which
     is what white looks like: `white` holds that limit.
     """
-    white = surface.copy()
-    white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_ADD)
-    white = white.premul_alpha()
+    white = _white(surface)
     result: pygame.Surface | None = None
     for whole in range(max(1, math.ceil(max(tint)))):
         part = surface.copy()

@@ -21,6 +21,12 @@ from .events import (
     GamepadDown,
     GamepadMove,
     GamepadUp,
+    JoystickConnected,
+    JoystickDisconnected,
+    JoystickDown,
+    JoystickHat,
+    JoystickMove,
+    JoystickUp,
     KeyDown,
     KeyUp,
     MouseDown,
@@ -30,10 +36,15 @@ from .events import (
     MouseWheel,
     TextComposing,
     TextTyped,
+    TouchDown,
+    TouchMove,
+    TouchUp,
 )
 
 if TYPE_CHECKING:
     from .gamepad import Gamepad, _Gamepads
+    from .images import Image
+    from .joystick import Joystick
 
 REPEAT_DELAY, REPEAT_INTERVAL = 0.45, 0.04
 """Seconds until a held key is typed again, and between the times after that."""
@@ -69,6 +80,11 @@ _KEY_ALIASES = {
 _KEY_LOOKUP: dict[str, tuple[str, ...]] = {name: (name,) for name in KEY_NAMES}
 _KEY_LOOKUP.update(_KEY_GROUPS)
 _KEY_LOOKUP.update({alias: _KEY_LOOKUP[target] for alias, target in _KEY_ALIASES.items()})
+
+POINTERS = (
+    "arrow", "hand", "text", "cross", "wait", "move", "no", "resize_across", "resize_down",
+)  # fmt: skip
+MAX_POINTER_SIZE = 256
 
 MOUSE_BUTTONS: frozenset[str] = frozenset({"left", "middle", "right"})
 
@@ -261,6 +277,34 @@ class Keyboard(_Device):
         self._step_typed_keys.clear()
 
 
+@dataclass(frozen=True, slots=True)
+class Pointer:
+    """A picture for the mouse pointer. ``x`` and ``y`` say which of its pixels points::
+
+    app.mouse.pointer = pk.Pointer(pk.load_image("sword.png"), 2, 2)
+    """
+
+    image: Image
+    x: int = 0
+    y: int = 0
+
+    def __post_init__(self) -> None:
+        from .images import Image
+
+        if not isinstance(self.image, Image):
+            raise TypeError(f"A pointer needs a pk.Image, got {self.image!r}.")
+        width, height = self.image.size
+        if max(width, height) > MAX_POINTER_SIZE:
+            raise ValueError(
+                f"A pointer can be at most {MAX_POINTER_SIZE} pixels wide and high, "
+                f"got {width}x{height}."
+            )
+        if type(self.x) is not int or type(self.y) is not int:
+            raise TypeError(f"x and y must be whole numbers, got {self.x!r}, {self.y!r}.")
+        if not (0 <= self.x < width and 0 <= self.y < height):
+            raise ValueError(f"({self.x}, {self.y}) is outside this {width}x{height} pointer.")
+
+
 class Mouse(_Device):
     """Pointer position (in canvas pixels) and button state. Available as ``app.mouse``."""
 
@@ -269,6 +313,7 @@ class Mouse(_Device):
         "_dy",
         "_locked",
         "_placed",
+        "_pointer",
         "_step_dx",
         "_step_dy",
         "_step_wheel",
@@ -287,6 +332,7 @@ class Mouse(_Device):
         self._placed = False  # whether the position is known yet
         self._locked = False
         self._visible = True
+        self._pointer: str | Pointer = "arrow"
 
     @property
     def x(self) -> float:
@@ -349,6 +395,28 @@ class Mouse(_Device):
         if value is not True and value is not False:
             raise TypeError(f"mouse.visible must be True or False, got {value!r}.")
         self._visible = value
+
+    @property
+    def pointer(self) -> str | Pointer:
+        """What the pointer looks like: ``"arrow"``, ``"hand"``, ``"text"``, ``"cross"``,
+        ``"wait"``, ``"move"``, ``"no"``, ``"resize_across"``, or ``"resize_down"``.
+
+        Or an image, whose middle then points. Use `Pointer` for one that points elsewhere.
+        """
+        return self._pointer
+
+    @pointer.setter
+    def pointer(self, value: str | Pointer | Image) -> None:
+        from .images import Image
+
+        if isinstance(value, Image):
+            value = Pointer(value, value.width // 2, value.height // 2)
+        if not isinstance(value, Pointer) and value not in POINTERS:
+            raise InputError(
+                f"Unknown pointer {value!r}.{did_you_mean(str(value), POINTERS)} "
+                "Use an image or one of " + ", ".join(repr(name) for name in POINTERS) + "."
+            )
+        self._pointer = value
 
     def is_down(self, button: str = "left") -> bool:
         return _resolve_button(button) in self._down
@@ -418,10 +486,24 @@ class GamepadEvent:
     button: str
 
 
+@dataclass(frozen=True, slots=True)
+class Touch:
+    """A finger on a touch screen, in ``app.touches`` and for ``@app.on_touch_press``."""
+
+    finger: int
+    """Which finger it is. The number stays the same until it is lifted."""
+    x: float
+    y: float
+    dx: float = 0.0
+    """How far it moved, for ``on_touch_move``."""
+    dy: float = 0.0
+
+
 InputHook = Literal[
     "key_press", "key_release", "text",
     "mouse_press", "mouse_release", "mouse_move", "mouse_wheel",
-    "gamepad_press", "gamepad_release",
+    "gamepad_press", "gamepad_release", "joystick_press", "joystick_release",
+    "touch_press", "touch_move", "touch_release", "file_drop",
 ]  # fmt: skip
 
 
@@ -477,6 +559,62 @@ def apply_event(
         return released
     else:
         return _apply_gamepad_event(gamepads, event)
+    return []
+
+
+def apply_touch(
+    touches: dict[int, Touch], event: TouchDown | TouchMove | TouchUp
+) -> list[tuple[InputHook, Any]]:
+    """Fold what a finger did into ``touches``."""
+    before = touches.get(event.finger)
+    if isinstance(event, TouchDown) and before is None:
+        touches[event.finger] = touch = Touch(event.finger, event.x, event.y)
+        return [("touch_press", touch)]
+    if before is None:
+        return []  # it came down outside of the window
+    dx, dy = event.x - before.x, event.y - before.y
+    happened: list[tuple[InputHook, Any]] = []
+    if dx or dy:
+        touches[event.finger] = Touch(event.finger, event.x, event.y)
+        happened.append(("touch_move", Touch(event.finger, event.x, event.y, dx, dy)))
+    if isinstance(event, TouchUp):
+        happened.append(("touch_release", touches.pop(event.finger)))
+    return happened
+
+
+def apply_joystick(joysticks: dict[int, Joystick], event: Event) -> list[tuple[InputHook, Any]]:
+    """Fold what a joystick did into ``joysticks``."""
+    from .joystick import Joystick, JoystickEvent
+
+    if isinstance(event, JoystickConnected):
+        joysticks.setdefault(
+            event.pad, Joystick(event.pad, event.name, event.axes, event.buttons, event.hats)
+        )
+        return []
+    pad = getattr(event, "pad", None)
+    joystick = joysticks.get(pad) if isinstance(pad, int) else None
+    if joystick is None:
+        return []
+    if isinstance(event, JoystickDisconnected):
+        del joysticks[event.pad]
+        joystick._connected = False
+        held = joystick._let_go()
+        joystick._begin_frame()  # nobody clears these for it from now on
+        joystick._end_step()
+        return [("joystick_release", JoystickEvent(joystick, button)) for button in held]
+    if isinstance(event, (JoystickDown, JoystickUp)):
+        down, name = isinstance(event, JoystickDown), str(event.button)
+        if not 0 <= event.button < joystick._buttons or down == (name in joystick._down):
+            return []
+        if down:
+            joystick._press(name)
+            return [("joystick_press", JoystickEvent(joystick, event.button))]
+        joystick._release(name)
+        return [("joystick_release", JoystickEvent(joystick, event.button))]
+    if isinstance(event, JoystickMove) and 0 <= event.axis < len(joystick._axes):
+        joystick._axes[event.axis] = min(max(event.value, -1.0), 1.0)
+    elif isinstance(event, JoystickHat) and 0 <= event.hat < len(joystick._hats):
+        joystick._hats[event.hat] = (event.x, event.y)
     return []
 
 

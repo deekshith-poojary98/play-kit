@@ -95,6 +95,25 @@ def open_window(
     return _select(resolve_preference(requested), open_gpu, open_cpu, close)
 
 
+def open_side_window(
+    parent: Window, width: int, height: int, title: str, *, resizable: bool
+) -> tuple[Window, RenderBackend, BackendInfo]:
+    """Open one more window, which belongs to the main one. The CPU renderer draws it."""
+    from ..platform.sdl import SDLWindow
+    from .cpu import SoftwareBackend
+
+    assert isinstance(parent, SDLWindow)
+    window = SDLWindow(width, height, title, opengl=False, resizable=resizable, parent=parent)
+    try:
+        backend = SoftwareBackend(
+            window.surface, scale=window.pixel_scale, window=lambda: window.surface
+        )
+    except BaseException:
+        window.close()
+        raise
+    return _finish("cpu", (window, backend), "more windows are drawn by the CPU renderer")
+
+
 def open_offscreen(
     width: int, height: int, requested: str, *, scale: float = 1.0
 ) -> tuple[RenderBackend, BackendInfo]:

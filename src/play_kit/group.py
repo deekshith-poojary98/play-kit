@@ -56,8 +56,11 @@ class Group(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(
+            x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
+        )
         self.scale = scale
         self.scroll = scroll
         self.clip = clip
@@ -215,7 +218,7 @@ class Group(Visual):
             before = draw_list.enter_clip(*clip) if clip is not None else None
             for obj in sorted(self._objects, key=_by_layer):
                 if obj._visible:
-                    obj._emit(draw_list)
+                    obj._show(draw_list)
             if clip is not None:
                 draw_list.leave_clip(before)
         finally:

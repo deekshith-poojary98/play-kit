@@ -102,6 +102,79 @@ class GamepadMove:
 
 
 @dataclass(frozen=True, slots=True)
+class JoystickConnected:
+    """A controller without a known layout, with this many axes, buttons, and hats."""
+
+    pad: int
+    name: str
+    axes: int
+    buttons: int
+    hats: int
+
+
+@dataclass(frozen=True, slots=True)
+class JoystickDisconnected:
+    pad: int
+
+
+@dataclass(frozen=True, slots=True)
+class JoystickDown:
+    pad: int
+    button: int
+
+
+@dataclass(frozen=True, slots=True)
+class JoystickUp:
+    pad: int
+    button: int
+
+
+@dataclass(frozen=True, slots=True)
+class JoystickMove:
+    pad: int
+    axis: int
+    value: float
+
+
+@dataclass(frozen=True, slots=True)
+class JoystickHat:
+    pad: int
+    hat: int
+    x: int
+    y: int
+
+
+@dataclass(frozen=True, slots=True)
+class TouchDown:
+    """A finger on a touch screen. ``finger`` stays the same until it is lifted."""
+
+    finger: int
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, slots=True)
+class TouchMove:
+    finger: int
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, slots=True)
+class TouchUp:
+    finger: int
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, slots=True)
+class FileDropped:
+    """The player dragged a file or folder onto the window."""
+
+    path: str
+
+
+@dataclass(frozen=True, slots=True)
 class FocusLost:
     """The window stopped receiving input; held keys and buttons must be released."""
 
@@ -126,6 +199,16 @@ Event = (
     | GamepadDown
     | GamepadUp
     | GamepadMove
+    | JoystickConnected
+    | JoystickDisconnected
+    | JoystickDown
+    | JoystickUp
+    | JoystickMove
+    | JoystickHat
+    | TouchDown
+    | TouchMove
+    | TouchUp
+    | FileDropped
     | FocusLost
     | CloseRequested
 )

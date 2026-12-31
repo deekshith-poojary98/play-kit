@@ -27,6 +27,7 @@ Place = tuple[float, float, float, float, float, float]
 """``(a, b, tx, ty, scale, degrees)``: how a group moves, scales and turns what is inside."""
 
 _TOUCHING = 1e-6  # objects that share less than this many pixels only touch
+Box = tuple[float, float, float, float]
 _MASK_CACHE = 256
 _MASK_SIZE = 1024  # larger sprites are compared on a coarser grid
 _OPAQUE = 127
@@ -47,6 +48,13 @@ class _Leaf:
         self.x, self.y, self.reach = x, y, reach
         self._parts: list[Part] | None = None
 
+    def parts_near(self, other: _Leaf) -> list[Part]:
+        """The parts that could overlap another object. Only tile maps leave some out."""
+        found = self.visual._parts_near(*_seen_from(self.place, other.x, other.y, other.reach))
+        if found is None:
+            return self.parts
+        return found if self.place is None else [_moved(part, self.place) for part in found]
+
     @property
     def parts(self) -> list[Part]:
         if self._parts is None:
@@ -55,6 +63,62 @@ class _Leaf:
                 parts = [_moved(part, self.place) for part in parts]
             self._parts = parts
         return self._parts
+
+
+def _seen_from(place: Place | None, x: float, y: float, reach: float) -> tuple[float, float, float]:
+    """A circle of the scene, as an object in a group sees it."""
+    if place is None:
+        return x, y, reach
+    a, b, tx, ty, scale, _ = place
+    size = a * a + b * b
+    if not size:
+        return 0.0, 0.0, 0.0
+    dx, dy = x - tx, y - ty
+    return (a * dx + b * dy) / size, (a * dy - b * dx) / size, reach / scale
+
+
+class Boxes:
+    """Finds the few of many rectangles that are near another one, without testing them all.
+
+    Each is ``(left, top, right, bottom)``. They are kept in a tree of ever larger ones.
+    """
+
+    __slots__ = ("_boxes", "_tree")
+
+    def __init__(self, boxes: list[Box]) -> None:
+        self._boxes = boxes
+        self._tree = self._branch(list(range(len(boxes)))) if boxes else None
+
+    def _branch(self, indexes: list[int]) -> tuple[Box, Any]:
+        boxes = [self._boxes[i] for i in indexes]
+        around = (
+            min(b[0] for b in boxes), min(b[1] for b in boxes),
+            max(b[2] for b in boxes), max(b[3] for b in boxes),
+        )  # fmt: skip
+        if len(indexes) <= 6:
+            return around, indexes
+        axis = 0 if around[2] - around[0] > around[3] - around[1] else 1
+        indexes.sort(key=lambda i: self._boxes[i][axis] + self._boxes[i][axis + 2])
+        half = len(indexes) // 2
+        return around, (self._branch(indexes[:half]), self._branch(indexes[half:]))
+
+    def near(self, left: float, top: float, right: float, bottom: float) -> list[int]:
+        """The numbers of those that touch this rectangle, in order."""
+        found: list[int] = []
+        waiting = [] if self._tree is None else [self._tree]
+        while waiting:
+            around, inside = waiting.pop()
+            if around[0] > right or around[2] < left or around[1] > bottom or around[3] < top:
+                continue
+            if isinstance(inside, tuple):
+                waiting += inside
+                continue
+            for i in inside:
+                box = self._boxes[i]
+                if box[0] <= right and box[2] >= left and box[1] <= bottom and box[3] >= top:
+                    found.append(i)
+        found.sort()
+        return found
 
 
 def overlaps(first: Visual, second: Visual, *, pixels: bool) -> bool:
@@ -193,7 +257,8 @@ def _any_overlap(first: list[_Leaf], second: list[_Leaf], pixels: bool) -> bool:
             dx, dy = one.x - other.x, one.y - other.y
             if dx * dx + dy * dy >= reach * reach:
                 continue
-            if any(_parts_overlap(p, q) for p in one.parts for q in other.parts) and (
+            mine, others = one.parts_near(other), other.parts_near(one)
+            if any(_parts_overlap(p, q) for p in mine for q in others) and (
                 not pixels
                 or not (isinstance(one.visual, Sprite) or isinstance(other.visual, Sprite))
                 or _pixels_overlap(one, other)
@@ -385,11 +450,11 @@ def _pixels_overlap(one: _Leaf, other: _Leaf) -> bool:
         second = (
             _sprite_mask(other, grid)
             if isinstance(other.visual, Sprite)
-            else _parts_mask(other, first, grid)
+            else _parts_mask(other, first, grid, one)
         )
     else:
         second = _sprite_mask(other, grid)
-        first = _parts_mask(one, second, grid)
+        first = _parts_mask(one, second, grid, other)
     offset = (round(second[1] - first[1]), round(second[2] - first[2]))
     return first[0].overlap(second[0], offset) is not None
 
@@ -438,14 +503,14 @@ def _make_sprite_mask(sprite: Sprite, size: tuple[int, int], degrees: float) -> 
     return pygame.mask.from_surface(surface, _OPAQUE)
 
 
-def _parts_mask(leaf: _Leaf, area: _Mask, grid: float) -> _Mask:
+def _parts_mask(leaf: _Leaf, area: _Mask, grid: float, other: _Leaf) -> _Mask:
     """The parts of an object that lie within the area of a mask, on the same grid."""
     from ._pygame import pygame
 
     left, top = area[1], area[2]
     surface = pygame.Surface(area[0].get_size(), pygame.SRCALPHA)
     white = (255, 255, 255, 255)
-    for part in leaf.parts:
+    for part in leaf.parts_near(other):
         if isinstance(part, tuple):
             x, y, radius = part
             center = (x * grid - left, y * grid - top)

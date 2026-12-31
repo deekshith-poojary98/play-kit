@@ -146,6 +146,20 @@ class NativeSDL:
         lib.SDL_GetCurrentDisplayMode.argtypes = [ctypes.c_int, ctypes.POINTER(_DisplayMode)]
         lib.SDL_GetCurrentDisplayMode.restype = ctypes.c_int
 
+    def current_context(self) -> tuple[int, int] | None:
+        """The OpenGL window and context that drawing goes to, for `restore_context`."""
+        lib = self._lib
+        lib.SDL_GL_GetCurrentWindow.restype = ctypes.c_void_p
+        lib.SDL_GL_GetCurrentContext.restype = ctypes.c_void_p
+        lib.SDL_GL_MakeCurrent.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        lib.SDL_GL_MakeCurrent.restype = ctypes.c_int
+        window, context = lib.SDL_GL_GetCurrentWindow(), lib.SDL_GL_GetCurrentContext()
+        return (window, context) if window and context else None
+
+    def restore_context(self, context: tuple[int, int]) -> None:
+        """Draw there again. On some systems, showing another window changes it."""
+        self._lib.SDL_GL_MakeCurrent(*context)
+
     def owns_window(self, window_id: int) -> bool:
         """True when this SDL instance created the window with this id."""
         return bool(self._lib.SDL_GetWindowFromID(window_id))

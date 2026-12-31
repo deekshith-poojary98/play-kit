@@ -56,6 +56,8 @@ the camera and by groups, places them on screen before they are packed, in 64-bi
 so renderers know nothing of cameras. Records may also be added out of order: `set_layer`
 names the layer of what follows, and `arrange` sorts by it before the frame is rendered.
 
+Any kind may have `GLOW` added to it: the color is then added to what is there, like light.
+
 `DrawList.clips` lists where the area that may be drawn on changes, in logical pixels.
 
 A frame with no image, polygon or clipping has empty `images`, `polygon_runs` and `clips`;
@@ -77,6 +79,7 @@ from ..color import Color
 
 if TYPE_CHECKING:
     from ..click import ClickArea
+    from ..timeline import Timeline
     from .resources import ImageData
 
 SHAPE_STRIDE = 16
@@ -86,6 +89,8 @@ KIND_RECTANGLE = 1.0
 KIND_IMAGE = 2.0
 KIND_POLYGON = 3.0
 KIND_CURVE = 4.0
+GLOW = 8.0
+"""Added to the kind of a record whose color is added to the picture instead of covering it."""
 
 UNIFORM_BLOCK_BYTES = 16384
 """Bytes of polygon vertices per batch: OpenGL 3.3's minimum GL_MAX_UNIFORM_BLOCK_SIZE."""
@@ -143,15 +148,19 @@ class DrawList:
         "_clip",
         "_last_image",
         "_layers",
+        "_level",
         "_local",
         "_scroll",
         "_vertices",
         "clear_color",
+        "clickable",
         "clips",
         "count",
+        "glow",
         "images",
         "pixel_scale",
         "polygon_runs",
+        "timeline",
         "transform",
         "vertex_batches",
         "viewport",
@@ -182,8 +191,14 @@ class DrawList:
         self._camera: tuple[float, float, float] | None = None
         self._local: Transform | None = None
         self._scroll = 1.0
-        self._layers: list[tuple[float, int]] = []
-        self._areas: list[tuple[float, PlacedArea]] = []
+        self._layers: list[tuple[tuple[int, float], int]] = []
+        self._areas: list[tuple[tuple[int, float], PlacedArea]] = []
+        self._level = 0
+        self.glow = 0.0
+        """Added to the kind of the records that follow: `GLOW` to brighten what is below."""
+        self.timeline: Timeline | None = None
+        """The clock of the scene whose objects follow, for animated sprites and particles."""
+        self.clickable = True
 
     @property
     def data(self) -> memoryview[float]:
@@ -213,6 +228,10 @@ class DrawList:
             self._batch_slots = _BATCH_SLOTS
         self.transform = self._camera = self._local = None
         self._scroll = 1.0
+        self._level = 0
+        self.glow = 0.0
+        self.timeline = None
+        self.clickable = True
         self.clips.clear()
         self._clip = None
         self._layers.clear()
@@ -336,7 +355,25 @@ class DrawList:
 
     def set_layer(self, layer: float) -> None:
         """Name the layer of the records that follow."""
-        self._layers.append((layer, self.count))
+        self._layers.append(((self._level, layer), self.count))
+
+    def begin_level(self, level: int, timeline: Timeline, *, clickable: bool = False) -> None:
+        """What follows is part of another scene, above all layers of the lower levels."""
+        self._level, self.timeline, self.clickable = level, timeline, clickable
+
+    def cover(self, color: Color, opacity: float) -> None:
+        """Lay a color over everything that was drawn so far."""
+        if self.viewport is None:
+            return
+        width, height = self.viewport
+        self._level += 1
+        self.set_layer(math.inf)
+        transform, self.transform = self.transform, None
+        self.add_shape(
+            KIND_RECTANGLE, width / 2, height / 2, width / 2 + 2, height / 2 + 2, 0.0,
+            color, None, 0.0, opacity,
+        )  # fmt: skip
+        self.transform = transform
 
     def arrange(self) -> None:
         """Sort the records by layer. Equal layers keep the order in which they were added."""
@@ -390,8 +427,8 @@ class DrawList:
     def add_area(self, area: ClickArea) -> None:
         """Note where an area is. It leaves no record: renderers never see areas."""
         a, b, tx, ty = (1.0, 0.0, 0.0, 0.0) if self.transform is None else self.transform[:4]
-        if a or b:
-            layer = self._layers[-1][0] if self._layers else 0
+        if (a or b) and self.clickable:
+            layer = self._layers[-1][0] if self._layers else (0, 0.0)
             self._areas.append((layer, (a, b, tx, ty, area, self._clip)))
 
     def placed_areas(self) -> list[PlacedArea]:
@@ -468,7 +505,7 @@ class DrawList:
         _pack_shape(
             buffer, offset,
             x, y, half_width, half_height,
-            kind, rotation, outline_width, corner_radius,
+            kind + self.glow, rotation, outline_width, corner_radius,
             fr, fg, fb, fa,
             orr, og, ob, oa,
         )  # fmt: skip
@@ -541,7 +578,7 @@ class DrawList:
         _pack_shape(
             self._next_record(), self.count * SHAPE_BYTES,
             x, y, half_width, half_height,
-            KIND_IMAGE, rotation, sampling, packed,
+            KIND_IMAGE + self.glow, rotation, sampling, packed,
             tr, tg, tb, ta,
             left, top, right, bottom,
         )  # fmt: skip
@@ -676,7 +713,7 @@ class DrawList:
         _pack_shape(
             self._next_record(), count * SHAPE_BYTES,
             x, y, half_width, half_height,
-            kind, rotation, thickness, float(first + n * BATCH_VERTICES),
+            kind + self.glow, rotation, thickness, float(first + n * BATCH_VERTICES),
             *colors,
         )  # fmt: skip
         runs = self.polygon_runs

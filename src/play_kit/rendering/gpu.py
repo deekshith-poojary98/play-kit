@@ -51,14 +51,19 @@ flat out vec3 v_kind_outline;
 flat out vec4 v_fill;
 flat out vec4 v_outline;
 
+flat out float v_solid;  // 0 for a color that is added like light, otherwise 1
+
 void main() {
+    float kind = in_params.x;
+    v_solid = kind > 7.5 ? 0.0 : 1.0;
+    if (kind > 7.5) kind -= 8.0;
     // One pixel of margin so the antialiased edge is never clipped by the quad.
     // Clamp the quad along the shape's own axes to the viewport's projection: shapes
     // inside the screen are untouched, thin rotated bars stay thin, and off-center
     // shapes never send far-away vertices into a software rasterizer's clipper.
     vec2 ext = in_geom.zw + 1.0;
-    float c = in_params.x < 0.5 ? 1.0 : cos(in_params.y);
-    float s = in_params.x < 0.5 ? 0.0 : sin(in_params.y);
+    float c = kind < 0.5 ? 1.0 : cos(in_params.y);
+    float s = kind < 0.5 ? 0.0 : sin(in_params.y);
     vec2 rel_vp = 0.5 * u_target_size - in_geom.xy;
     vec2 vp_local = vec2(rel_vp.x * c + rel_vp.y * s, -rel_vp.x * s + rel_vp.y * c);
     vec2 vp_half = 0.5 * vec2(
@@ -73,7 +78,7 @@ void main() {
     gl_Position = vec4(ndc, 0.0, 1.0);
     v_local = local;
     v_half = in_geom.zw;
-    v_kind_outline = in_params.xzw;
+    v_kind_outline = vec3(kind, in_params.zw);
     v_fill = in_fill;
     v_outline = in_outline;
 }
@@ -85,6 +90,7 @@ in vec2 v_local;
 flat in vec2 v_half;
 flat in vec3 v_kind_outline;  // kind, outline width, corner radius
 flat in vec4 v_fill;
+flat in float v_solid;
 flat in vec4 v_outline;
 
 uniform float u_scale;  // physical pixels per logical pixel: edges are one physical pixel wide
@@ -105,6 +111,7 @@ void main() {
     vec4 fill = vec4(v_fill.rgb * v_fill.a, v_fill.a);
     vec4 line = vec4(v_outline.rgb * v_outline.a, v_outline.a);
     frag_color = fill * inner + line * (shape - inner);  // premultiplied alpha
+    frag_color.a *= v_solid;
 }
 """
 
@@ -115,6 +122,7 @@ _UNIFIED_FRAGMENT_TEMPLATE = """
 in vec2 v_local;
 flat in vec2 v_half;
 flat in vec3 v_kind_outline;  // as above; images: kind, smooth + 2 * flash, flash color
+flat in float v_solid;
 flat in vec4 v_fill;          // images: tint times brightness
 flat in vec4 v_outline;       // images: source rectangle in texels (left, top, right, bottom)
 
@@ -149,6 +157,7 @@ void main() {
         vec3 flash = vec3(packed >> 16, (packed >> 8) & 255, packed & 255) / 255.0;
         color.rgb = mix(color.rgb, flash * color.a, float(sampling >> 1) / 255.0);
         frag_color = color * v_fill.a * coverage;
+        frag_color.a *= v_solid;
         return;
     }
     float d = v_kind_outline.x < 0.5
@@ -159,6 +168,7 @@ void main() {
     vec4 fill = vec4(v_fill.rgb * v_fill.a, v_fill.a);
     vec4 line = vec4(v_outline.rgb * v_outline.a, v_outline.a);
     frag_color = fill * inner + line * (shape - inner);
+    frag_color.a *= v_solid;
 }
 """
 
@@ -203,6 +213,7 @@ in vec4 in_outline;
 uniform vec2 u_target_size;
 
 out vec2 v_local;
+flat out float v_solid;
 flat out int v_open;
 flat out float v_outline_width;
 flat out int v_first;
@@ -228,7 +239,8 @@ void main() {{
     vec2 ndc = vec2(pixel.x / u_target_size.x * 2.0 - 1.0, 1.0 - pixel.y / u_target_size.y * 2.0);
     gl_Position = vec4(ndc, 0.0, 1.0);
     v_local = local;
-    v_open = in_params.x > 3.5 ? 1 : 0;
+    v_solid = in_params.x > 7.5 ? 0.0 : 1.0;
+    v_open = in_params.x - 8.0 * (1.0 - v_solid) > 3.5 ? 1 : 0;
     v_outline_width = in_params.z;
     int vertices = int(in_params.w + 0.5);
     v_first = vertices & {BATCH_VERTICES - 1};
@@ -246,6 +258,7 @@ flat in float v_outline_width;  // curves: thickness
 flat in int v_first;
 flat in int v_count;
 flat in vec4 v_fill;
+flat in float v_solid;
 flat in vec4 v_outline;
 
 uniform float u_scale;
@@ -281,6 +294,7 @@ void main() {{
     if (v_open == 1) {{
         float coverage = clamp(0.5 - (sqrt(d2) - 0.5 * v_outline_width) * u_scale, 0.0, 1.0);
         frag_color = vec4(v_fill.rgb * v_fill.a, v_fill.a) * coverage;
+        frag_color.a *= v_solid;
         return;
     }}
     float d = inside * sqrt(d2);
@@ -290,6 +304,7 @@ void main() {{
     vec4 fill = vec4(v_fill.rgb * v_fill.a, v_fill.a);
     vec4 line = vec4(v_outline.rgb * v_outline.a, v_outline.a);
     frag_color = fill * inner + line * (shape - inner);
+    frag_color.a *= v_solid;
 }}
 """
 

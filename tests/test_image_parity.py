@@ -25,6 +25,7 @@ import play_kit as pk
 from play_kit.rendering.cpu import SoftwareBackend
 from play_kit.rendering.drawlist import DrawList
 from play_kit.rendering.resources import ImageData
+from play_kit.testing import run_headless
 
 BACKGROUND = (16, 24, 32)
 CENTER = (120.0, 90.0)
@@ -211,3 +212,18 @@ def test_cpu_magnification_samples_at_pixel_centers(texels: int, length: int) ->
         assert out.get_at((x, 0))[:3] == (out.get_at((x, 0))[0],) * 3
         flipped = column.get_at((0, length - 1 - x))[0]  # rotate(90) turns the row upward
         assert abs(flipped - expected) <= 2, (x, flipped, expected)
+
+
+@pytest.mark.parametrize("rotation", [20.0, 75.3, 200.0, 290.5])
+def test_a_narrow_image_that_reaches_far_outside_keeps_its_width(
+    backend: pk.BackendPreference, rotation: float
+) -> None:
+    beam = pk.Image.from_bytes(b"\xff" * (34 * 4), 1, 34)
+    app = pk.create_app(320, 240, background="black")
+    app.add(pk.Sprite(beam, 153, 151, width=24.3, height=827, rotation=rotation))
+    pixels = run_headless(app, frames=1, backend=backend).pixels
+    exact = pk.create_app(320, 240, background="black")
+    exact.add(pk.Rectangle(153, 151, 24.3, 827, rotation=rotation, fill="white"))
+    wanted = run_headless(exact, frames=1, backend=backend).pixels
+    covered, right = (sum(p > 127 for p in data[::4]) for data in (pixels, wanted))
+    assert covered == pytest.approx(right, rel=0.06)

@@ -13,8 +13,11 @@ region's size times `scale_x` and `scale_y`.
 from __future__ import annotations
 
 import contextlib
+import math
 import os
+from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .color import Color, ColorLike
 from .errors import ResourceError, _MissingResourceError, did_you_mean
@@ -27,6 +30,10 @@ from .rendering.resources import (
     decode_image_file,
     file_identity,
 )
+
+if TYPE_CHECKING:
+    from .animation import Animation, _Playing
+    from .canvas import Canvas
 
 MAX_BRIGHTNESS = 8.0
 _WHITE = Color(255, 255, 255)
@@ -95,7 +102,7 @@ class Image:
     _y: int
 
     def __init__(self) -> None:
-        raise TypeError("Images are created with pk.load_image() or Image.from_bytes().")
+        raise TypeError("Make images with pk.load_image(), Image.blank(), or Image.from_bytes().")
 
     @classmethod
     def _view(
@@ -128,6 +135,58 @@ class Image:
         raw = _pixel_bytes(pixels, width, height, premultiplied)
         return cls._from_data(ImageData(raw, width, height))
 
+    @classmethod
+    def blank(cls, width: int, height: int, color: ColorLike | None = None) -> Image:
+        """An image of one color, or a transparent one without ``color``, to `draw` on."""
+        check_image_size(width, height)
+        channels = (0, 0, 0, 0) if color is None else _channels(Color.parse(color))
+        return cls.from_bytes(bytes(channels) * (width * height), width, height)
+
+    @contextlib.contextmanager
+    def draw(self) -> Iterator[Canvas]:
+        """Draw on the image itself, with the same functions as in ``@app.on_draw``::
+
+            card = pk.Image.blank(200, 300, "white")
+            with card.draw() as canvas:
+                canvas.circle(100, 150, 60, fill="crimson")
+                canvas.text("Ace", 20, 20, color="black")
+
+        The pixel ``(0, 0)`` is in the top left corner. What was drawn before stays, and
+        everything that shows the image shows the change from the next frame. If the block
+        fails, the image stays as it was.
+
+        Images from `load_image` may be shared: load those with ``cache=False``.
+        """
+        self._check_own()
+        from ._pygame import pygame
+        from .canvas import Canvas
+        from .rendering.cpu import SoftwareBackend
+        from .rendering.drawlist import DrawList
+
+        draw_list = DrawList(viewport=self.size)
+        nothing = Color(0, 0, 0, 0)
+        draw_list.reset(nothing)
+        draw_list.set_layer(math.inf)
+        canvas = Canvas(draw_list, *self.size)
+        canvas._active = True
+        try:
+            yield canvas
+        finally:
+            canvas._active = False
+        draw_list.arrange()
+        surface = pygame.image.frombytes(self._region_pixels(), self.size, "RGBA")
+        color = draw_list.clear_color
+        if color is not nothing:
+            surface.fill(_channels(color))
+            surface = surface.premul_alpha()
+        renderer = SoftwareBackend(surface)
+        try:
+            renderer.render_onto(draw_list)
+        finally:
+            renderer.close()
+        pixels = pygame.image.tobytes(surface, "RGBA")
+        self._data.replace(pixels, self._x, self._y, self._width, self._height)
+
     @property
     def width(self) -> int:
         """Width of this image or region, in pixels."""
@@ -157,6 +216,23 @@ class Image:
             )
         return Image._view(self._data, self._x + x, self._y + y, width, height, shared=self._shared)
 
+    def grid(self, columns: int, rows: int = 1) -> list[Image]:
+        """Cut a sheet into equal pictures, row by row, for animations and tiles."""
+        columns, rows = _whole("columns", columns), _whole("rows", rows)
+        if columns < 1 or rows < 1:
+            raise ValueError(f"A grid needs at least 1 column and row, got {columns} x {rows}.")
+        if self._width % columns or self._height % rows:
+            raise ValueError(
+                f"This {self._width}x{self._height} image can't be cut into {columns} x {rows} "
+                "equal pictures of whole pixels."
+            )
+        width, height = self._width // columns, self._height // rows
+        return [
+            self.region(column * width, row * height, width, height)
+            for row in range(rows)
+            for column in range(columns)
+        ]
+
     def update(
         self, pixels: bytes | bytearray | memoryview, *, premultiplied: bool = False
     ) -> None:
@@ -169,13 +245,16 @@ class Image:
         Images from `load_image` may be shared, so they can't be changed. Load the file
         with ``cache=False`` to get one that can.
         """
+        self._check_own()
+        raw = _pixel_bytes(pixels, self._width, self._height, premultiplied)
+        self._data.replace(raw, self._x, self._y, self._width, self._height)
+
+    def _check_own(self) -> None:
         if self._shared:
             raise ValueError(
                 "This image came from pk.load_image(), so other code may be using it too. "
                 "Load it with cache=False to get a copy that can be updated."
             )
-        raw = _pixel_bytes(pixels, self._width, self._height, premultiplied)
-        self._data.replace(raw, self._x, self._y, self._width, self._height)
 
     def save(self, path: str | os.PathLike[str]) -> None:
         """Write this image, or this region of one, to a PNG, JPEG, or BMP file.
@@ -223,6 +302,10 @@ class Image:
             f"Image({self._width}x{self._height} region at ({self._x}, {self._y}) "
             f"of {self._data.width}x{self._data.height})"
         )
+
+
+def _channels(color: Color) -> tuple[int, int, int, int]:
+    return color.r, color.g, color.b, color.a
 
 
 def _pixel_bytes(pixels: object, width: int, height: int, premultiplied: object) -> bytes:
@@ -308,6 +391,7 @@ class Sprite(Visual):
         "_flip_x",
         "_flip_y",
         "_image",
+        "_playing",
         "_scale_x",
         "_scale_y",
         "_smooth",
@@ -334,8 +418,12 @@ class Sprite(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(
+            x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
+        )
+        self._playing: _Playing | None = None
         self._image = _as_image(image)
         self._scale_x = 1.0
         self._scale_y = 1.0
@@ -369,6 +457,38 @@ class Sprite(Visual):
     @image.setter
     def image(self, value: Image | str | os.PathLike[str]) -> None:
         self._image = _as_image(value)
+        self._playing = None
+
+    def play(
+        self, animation: Animation, *, then: Animation | None = None, restart: bool = False
+    ) -> None:
+        """Show the pictures of an `Animation`, one after another.
+
+        Playing what is playing already changes nothing, so you can call this in every
+        update. ``restart=True`` begins again. ``then`` follows when one that does not repeat
+        is over. Setting ``image`` ends it.
+        """
+        from .animation import Animation, _Playing
+
+        for value in (animation, then):
+            if not isinstance(value, Animation) and (value is not None or value is animation):
+                raise TypeError(f"play() needs a pk.Animation, got {_shown(value)}.")
+        playing = self._playing
+        if playing is not None and playing.animation is animation and not restart:
+            playing.then = then
+            return
+        self._playing = _Playing(animation, then)
+        self._image = animation.images[0]
+
+    @property
+    def animation(self) -> Animation | None:
+        """The animation that is playing, or None."""
+        return None if self._playing is None else self._playing.animation
+
+    @property
+    def finished(self) -> bool:
+        """Whether an animation that does not repeat has reached its end."""
+        return self._playing is not None and self._playing.finished
 
     @property
     def scale_x(self) -> float:
@@ -490,6 +610,8 @@ class Sprite(Visual):
         return abs(lx) <= self.width / 2 and abs(ly) <= self.height / 2
 
     def _emit(self, draw_list: DrawList) -> None:
+        if self._playing is not None:
+            self._image = self._playing.advance(draw_list.timeline)
         image = self._image
         draw_list.add_image(
             image._data,

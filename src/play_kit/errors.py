@@ -26,6 +26,10 @@ class LifecycleError(PlayKitError, RuntimeError):
     """Something was used at the wrong point in the application lifecycle."""
 
 
+class NetworkError(PlayKitError, OSError):
+    """A host could not be started, or a connection was used in a wrong way."""
+
+
 class ResourceError(PlayKitError, OSError):
     """An image or other resource could not be loaded."""
 

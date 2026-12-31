@@ -17,7 +17,7 @@ from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
 from .color import Color, ColorLike
-from .rendering.drawlist import KIND_CIRCLE, KIND_RECTANGLE, DrawList, rounded_corners
+from .rendering.drawlist import GLOW, KIND_CIRCLE, KIND_RECTANGLE, DrawList, rounded_corners
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -113,7 +113,8 @@ def _box_corners(
 class Visual(ABC):
     """Base class for everything Play-Kit can put on screen."""
 
-    __slots__ = ("_layer", "_opacity", "_rotation", "_visible", "_x", "_y")
+    __slots__ = ("_glow", "_layer", "_opacity", "_rotation", "_visible", "_x", "_y")
+    _version: int = 0  # tile maps count changes of their shape
 
     def __init__(
         self,
@@ -124,6 +125,7 @@ class Visual(ABC):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
         self._x = _number("x", x)
         self._y = _number("y", y)
@@ -131,6 +133,7 @@ class Visual(ABC):
         self.opacity = opacity
         self._visible = _flag("visible", visible)
         self._layer = _layer(layer)
+        self._glow = _flag("glow", glow)
 
     @property
     def x(self) -> float:
@@ -183,6 +186,29 @@ class Visual(ABC):
     def layer(self, value: int) -> None:
         self._layer = _layer(value)
 
+    @property
+    def glow(self) -> bool:
+        """Whether its colors are added to what is below, like light, instead of covering it.
+
+        Lights that overlap get brighter, and black does nothing.
+        """
+        return self._glow
+
+    @glow.setter
+    def glow(self, value: bool) -> None:
+        self._glow = _flag("glow", value)
+
+    def _show(self, draw_list: DrawList) -> None:
+        """Append the draw commands of a visible object, with its glow."""
+        if not self._glow or draw_list.glow:
+            self._emit(draw_list)
+            return
+        draw_list.glow = GLOW
+        try:
+            self._emit(draw_list)
+        finally:
+            draw_list.glow = 0.0
+
     # Size, defined by each shape ------------------------------------------------
 
     @property
@@ -225,6 +251,10 @@ class Visual(ABC):
         if not (half_width and half_height):
             return []
         return [_box_corners(self._x, self._y, half_width, half_height, self._rotation)]
+
+    def _parts_near(self, x: float, y: float, reach: float) -> list[Part] | None:
+        """The parts within a circle, for objects that have too many of them. None: all."""
+        return None
 
     def _reach(self) -> float:
         """No part is farther from ``(x, y)`` than this."""
@@ -343,8 +373,11 @@ class Shape(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(
+            x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
+        )
         self.fill = fill
         self.outline = outline
         self.outline_width = outline_width
@@ -401,11 +434,12 @@ class Circle(Shape):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
         self.radius = radius
         super().__init__(
             x, y, fill=fill, outline=outline, outline_width=outline_width,
-            rotation=rotation, opacity=opacity, visible=visible, layer=layer,
+            rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow,
         )  # fmt: skip
 
     @property
@@ -472,13 +506,14 @@ class Rectangle(Shape):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
         self.width = width
         self.height = height
         self.corner_radius = corner_radius
         super().__init__(
             x, y, fill=fill, outline=outline, outline_width=outline_width,
-            rotation=rotation, opacity=opacity, visible=visible, layer=layer,
+            rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow,
         )  # fmt: skip
 
     @property
@@ -563,8 +598,9 @@ class Line(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(0.0, 0.0, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(0.0, 0.0, opacity=opacity, visible=visible, layer=layer, glow=glow)
         self._place((_number("x1", x1), _number("y1", y1)), (_number("x2", x2), _number("y2", y2)))
         self.rotation = rotation
         self.thickness = thickness

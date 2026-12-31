@@ -31,6 +31,10 @@ class Window(Protocol):
     def fullscreen(self) -> bool:
         """Whether the window covers the display. The player may change it, too."""
 
+    @property
+    def has_pointer(self) -> bool:
+        """Whether the mouse pointer is over the window. Only matters with several windows."""
+
     def poll_events(self) -> list[Event]:
         """Return every input event received since the last call, oldest first."""
 
@@ -50,6 +54,16 @@ class Window(Protocol):
 
     def set_pointer(self, *, locked: bool, visible: bool) -> None:
         """Lock the mouse pointer to the window (which hides it), or only show or hide it."""
+
+    def set_pointer_shape(self, shape: str) -> None:
+        """Show one of the system's pointers, by its name in `play_kit.input.POINTERS`."""
+
+    def set_pointer_picture(self, pixels: bytes, width: int, height: int, x: int, y: int) -> None:
+        """Show a picture, as RGBA bytes, as the pointer. The pixel ``(x, y)`` points."""
+
+    def get_clipboard(self) -> str: ...
+
+    def set_clipboard(self, text: str) -> None: ...
 
     def present(self) -> None:
         """Show the frame that was just rendered."""

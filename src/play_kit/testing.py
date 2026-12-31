@@ -15,9 +15,10 @@ renderer into an offscreen image::
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from numbers import Real
+from typing import cast
 
 from .app import Application
 from .color import Color
@@ -25,11 +26,18 @@ from .errors import LifecycleError
 from .events import (
     CloseRequested,
     Event,
+    FileDropped,
     GamepadConnected,
     GamepadDisconnected,
     GamepadDown,
     GamepadMove,
     GamepadUp,
+    JoystickConnected,
+    JoystickDisconnected,
+    JoystickDown,
+    JoystickHat,
+    JoystickMove,
+    JoystickUp,
     KeyDown,
     KeyUp,
     MouseDown,
@@ -39,6 +47,9 @@ from .events import (
     MouseWheel,
     TextComposing,
     TextTyped,
+    TouchDown,
+    TouchMove,
+    TouchUp,
 )
 from .gamepad import resolve_gamepad_button
 from .input import _resolve_button, resolve_key
@@ -46,18 +57,28 @@ from .rendering.backend import BackendInfo, BackendKind, BackendPreference, Rend
 from .rendering.drawlist import DrawList
 from .rendering.layout import Layout
 from .rendering.selection import open_offscreen, validate_preference
+from .side_window import SideWindow
 from .sound import Sound
 from .timing import FixedClock
 
 __all__ = [
     "HeadlessResult",
+    "close_window",
     "compose_text",
+    "drop_file",
     "gamepad_connect",
     "gamepad_disconnect",
     "gamepad_down",
     "gamepad_stick",
     "gamepad_trigger",
     "gamepad_up",
+    "in_window",
+    "joystick_axis",
+    "joystick_connect",
+    "joystick_disconnect",
+    "joystick_down",
+    "joystick_hat",
+    "joystick_up",
     "key_down",
     "key_up",
     "mouse_down",
@@ -67,6 +88,9 @@ __all__ = [
     "mouse_wheel",
     "resize_window",
     "run_headless",
+    "touch_down",
+    "touch_move",
+    "touch_up",
     "type_text",
 ]
 
@@ -89,6 +113,8 @@ class HeadlessResult:
     pixels, so with ``pixel_scale=2`` a shape at logical (10, 10) is around pixel (20, 20)."""
     sounds: tuple[Sound, ...] = ()
     """Every sound that was played, in order. Nothing is heard in a headless run."""
+    windows: tuple[HeadlessResult, ...] = ()
+    """The same for each window from ``app.open_window()``, in the order they were opened."""
 
     def pixel(self, x: int, y: int) -> Color:
         """The color of one pixel of the last rendered frame."""
@@ -147,11 +173,32 @@ def run_headless(
             backend, "run_headless() was asked not to draw",
         )  # fmt: skip
     capture = _CapturingRenderer(renderer)
-    window = _ScriptedWindow(frames, events or {}, (width, height), pixel_scale)
-    app._run(window, capture, info, FixedClock(dt), draw=draw)
+    window = _ScriptedWindow(frames, events or {}, (width, height), pixel_scale, finish=app.stop)
+    opened: list[tuple[SideWindow, _ScriptedWindow, _CapturingRenderer, BackendInfo]] = []
+
+    def open_side(side: SideWindow) -> tuple[_ScriptedWindow, RenderBackend, BackendInfo]:
+        size = (round(side.width * pixel_scale), round(side.height * pixel_scale))
+        inner: RenderBackend = _NoRenderer()
+        side_info = info
+        if draw:
+            inner, side_info = open_offscreen(side.width, side.height, "cpu", scale=pixel_scale)
+        its_window = _ScriptedWindow(
+            frames, events or {}, size, pixel_scale, main=window, side=side
+        )
+        opened.append((side, its_window, _CapturingRenderer(inner), side_info))
+        return its_window, opened[-1][2], side_info
+
+    app._run(window, capture, info, FixedClock(dt), draw=draw, open_side=open_side)
+    pictures = tuple(
+        HeadlessResult(
+            its_window.presented, its_info, side._layout.width, side._layout.height,
+            its_picture.pixels, side._layout.scale,
+        )
+        for side, its_window, its_picture, its_info in opened
+    )  # fmt: skip
     return HeadlessResult(
         window.presented, info, app._layout.width, app._layout.height, capture.pixels,
-        app._layout.scale, tuple(app._mixer.played),
+        app._layout.scale, tuple(app._mixer.played), pictures,
     )  # fmt: skip
 
 
@@ -194,6 +241,55 @@ def type_text(text: str) -> Event:
 def compose_text(text: str) -> Event:
     """Unfinished text of an input method. `type_text` finishes it."""
     return TextComposing(text)
+
+
+def drop_file(path: str) -> Event:
+    """A file being dragged onto the window. It does not have to exist."""
+    return FileDropped(path)
+
+
+def close_window() -> Event:
+    """The player closing the window."""
+    return CloseRequested()
+
+
+def touch_down(finger: int, x: float, y: float) -> Event:
+    """A finger that touches the screen."""
+    return TouchDown(finger, x, y)
+
+
+def touch_move(finger: int, x: float, y: float) -> Event:
+    return TouchMove(finger, x, y)
+
+
+def touch_up(finger: int, x: float, y: float) -> Event:
+    return TouchUp(finger, x, y)
+
+
+def joystick_connect(
+    pad: int = 0, name: str = "Test joystick", *, axes: int = 2, buttons: int = 4, hats: int = 1
+) -> Event:
+    return JoystickConnected(pad, name, axes, buttons, hats)
+
+
+def joystick_disconnect(pad: int = 0) -> Event:
+    return JoystickDisconnected(pad)
+
+
+def joystick_down(button: int, pad: int = 0) -> Event:
+    return JoystickDown(pad, button)
+
+
+def joystick_up(button: int, pad: int = 0) -> Event:
+    return JoystickUp(pad, button)
+
+
+def joystick_axis(axis: int, value: float, pad: int = 0) -> Event:
+    return JoystickMove(pad, axis, value)
+
+
+def joystick_hat(x: int, y: int, hat: int = 0, pad: int = 0) -> Event:
+    return JoystickHat(pad, hat, x, y)
 
 
 def gamepad_connect(pad: int = 0, name: str = "Test gamepad") -> Event:
@@ -243,8 +339,23 @@ def resize_window(width: int, height: int) -> Event:
     return _Resize((width, height))  # type: ignore[return-value]  # only for _ScriptedWindow
 
 
+@dataclass(frozen=True, slots=True)
+class _ForWindow:
+    """An event for one of the windows that `Application.open_window` made."""
+
+    window: SideWindow
+    event: Event
+
+
+def in_window(window: SideWindow, event: Event) -> Event:
+    """Any event, but in a window from ``app.open_window()`` instead of the main one."""
+    return cast(Event, _ForWindow(window, event))
+
+
 class _ScriptedWindow:
-    """Stands in for a window: replays scripted events and closes after N frames."""
+    """Stands in for a window: replays scripted events, and ends the run after N frames."""
+
+    has_pointer = True
 
     vsync = False
     refresh_rate: float | None = None
@@ -255,9 +366,16 @@ class _ScriptedWindow:
         events: Mapping[int, Sequence[Event]],
         pixel_size: tuple[int, int],
         pixel_scale: float,
+        finish: Callable[[], None] | None = None,
+        main: _ScriptedWindow | None = None,
+        side: SideWindow | None = None,
     ) -> None:
         self._frames = frames
         self._events = events
+        self._finish = finish
+        self._main = main
+        self._side = side
+        self._copied = ""
         self.pixel_size = pixel_size
         self.pixel_scale = pixel_scale
         self.size = (round(pixel_size[0] / pixel_scale), round(pixel_size[1] / pixel_scale))
@@ -265,10 +383,22 @@ class _ScriptedWindow:
         self.presented = 0
 
     def poll_events(self) -> list[Event]:
-        if self.presented >= self._frames:
-            return [CloseRequested()]
+        if self._main is None and self.presented >= self._frames:
+            if self._finish is None:
+                return [CloseRequested()]
+            self._finish()  # an @app.on_close function must not keep it open
+            return []
+        # The main window has already shown the frame in which the others follow.
+        frame = self.presented if self._main is None else self._main.presented - 1
         events = []
-        for event in self._events.get(self.presented, ()):
+        for event in self._events.get(frame, ()):
+            for_window = isinstance(event, _ForWindow)
+            if for_window != (self._side is not None):
+                continue
+            if isinstance(event, _ForWindow):
+                if event.window is not self._side:
+                    continue
+                event = event.event
             if isinstance(event, _Resize):
                 self.size = event.size
                 scale = self.pixel_scale
@@ -297,6 +427,18 @@ class _ScriptedWindow:
 
     def set_pointer(self, *, locked: bool, visible: bool) -> None:
         pass
+
+    def set_pointer_shape(self, shape: str) -> None:
+        pass
+
+    def set_pointer_picture(self, pixels: bytes, width: int, height: int, x: int, y: int) -> None:
+        pass
+
+    def get_clipboard(self) -> str:
+        return self._copied if self._main is None else self._main._copied
+
+    def set_clipboard(self, text: str) -> None:
+        (self if self._main is None else self._main)._copied = text
 
     def present(self) -> None:
         self.presented += 1

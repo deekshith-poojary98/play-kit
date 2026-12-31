@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import sys
 import warnings
 
 from .._pygame import pygame
@@ -9,6 +11,7 @@ from ..errors import BackendError, LifecycleError
 from ..events import (
     CloseRequested,
     Event,
+    FileDropped,
     FocusLost,
     KeyDown,
     KeyUp,
@@ -19,6 +22,9 @@ from ..events import (
     MouseWheel,
     TextComposing,
     TextTyped,
+    TouchDown,
+    TouchMove,
+    TouchUp,
 )
 from ..input import KEY_NAMES
 from . import _sdl_native
@@ -57,25 +63,33 @@ def _build_key_map() -> dict[int, str]:
 
 KEY_MAP = _build_key_map()
 _MOUSE_BUTTONS = {1: "left", 2: "middle", 3: "right"}
+_POINTERS = {
+    "arrow": pygame.SYSTEM_CURSOR_ARROW, "hand": pygame.SYSTEM_CURSOR_HAND,
+    "text": pygame.SYSTEM_CURSOR_IBEAM, "cross": pygame.SYSTEM_CURSOR_CROSSHAIR,
+    "wait": pygame.SYSTEM_CURSOR_WAIT, "move": pygame.SYSTEM_CURSOR_SIZEALL,
+    "no": pygame.SYSTEM_CURSOR_NO, "resize_across": pygame.SYSTEM_CURSOR_SIZEWE,
+    "resize_down": pygame.SYSTEM_CURSOR_SIZENS,
+}  # fmt: skip
+# A Mac reports the fingers on its trackpad as touches, and has no touch screen.
+_HAS_TOUCH_SCREENS = sys.platform != "darwin"
 
 
 _active: SDLWindow | None = None
-"""The one open window of this process (see `ensure_available`)."""
+"""The one main window of this process (see `ensure_available`)."""
 
 
 def ensure_available() -> None:
     """Raise `LifecycleError` unless a new window may be opened.
 
-    One window per process: SDL's OpenGL context state and the event queue are
-    process-wide, so a second window would silently share input with the first.
-    Everything above this layer (`Window`, `DisplayInfo`) already handles a
-    window as an object, so lifting this restriction later is a platform change.
+    One main window per process: the event queue is process-wide, and only one loop can
+    read it. More windows belong to the main one, which hands them their events.
     """
     if _active is not None:
         raise LifecycleError(
-            f"Play-Kit supports one window at a time, and the window {_active.title!r} is "
-            "still open. Stop that application first (app.stop() or close its window); "
-            "to run several scenes, switch app.scene instead."
+            f"Only one application can run at a time, and the window {_active.title!r} is "
+            "still open. Stop that application first (app.stop() or close its window). "
+            "app.open_window() opens more windows for one application, and "
+            "app.scene switches between scenes."
         )
 
 
@@ -96,9 +110,16 @@ class SDLWindow:
         vsync: bool = False,
         resizable: bool = False,
         fullscreen: bool = False,
+        parent: SDLWindow | None = None,
     ) -> None:
-        ensure_available()
+        if parent is None:
+            ensure_available()
         global _active
+        self._parent = parent
+        self._children: dict[int, SDLWindow] = {}
+        self._waiting: list[Event] = []  # for a window with a parent, which reads the queue
+        self._context: tuple[int, int] | None = None
+        self.has_pointer = parent is None
         self.title = title
         self.vsync = False
         """True only when the driver confirmed that presenting waits for the display."""
@@ -132,13 +153,17 @@ class SDLWindow:
                 self.pixel_size = self.surface.get_size()
             self._configure_display(vsync=vsync, opengl=opengl)
             self.size = self._window.size
-            self._gamepads = SDLGamepads()
+            if parent is None:
+                self._gamepads = SDLGamepads()
+            else:
+                parent._children[self._window.id] = self
         except Exception as exc:
             self._destroy()
             kind = "an OpenGL 3.3" if opengl else "a"
             raise BackendError(f"Could not open {kind} window: {exc}") from exc
         self._open = True
-        _active = self
+        if parent is None:
+            _active = self
 
     def _configure_display(self, *, vsync: bool, opengl: bool) -> None:
         assert self._window is not None
@@ -160,6 +185,8 @@ class SDLWindow:
             wanted = 1 if vsync else 0
             confirmed = native.set_swap_interval(wanted) if native is not None else None
             self.vsync = vsync and confirmed == 1
+            if native is not None:
+                self._context = native.current_context()
 
     @property
     def pixel_scale(self) -> float:
@@ -179,15 +206,25 @@ class SDLWindow:
         return self._window.get_surface()
 
     def poll_events(self) -> list[Event]:
-        events: list[Event] = []
-        for event in pygame.event.get():
-            translated = _translate(event, locked=self._locked)
-            if translated is None and self._gamepads is not None:
-                translated = self._gamepads.translate(event)
-            if translated is not None:
-                events.append(translated)
+        if self._parent is None:
+            for event in pygame.event.get():
+                self._sort(event)
+        events, self._waiting = self._waiting, []
         self._measure()
         return events
+
+    def _sort(self, event: pygame.event.Event) -> None:
+        """Hand an event of the process to the window that it belongs to."""
+        native = getattr(event, "window", None)
+        target = self._children.get(getattr(native, "id", -1), self)
+        if event.type == pygame.WINDOWENTER or event.type == pygame.WINDOWLEAVE:
+            target.has_pointer = event.type == pygame.WINDOWENTER
+            return
+        translated = _translate(event, locked=target._locked, size=target.size)
+        if translated is None and self._gamepads is not None:
+            translated = self._gamepads.translate(event)
+        if translated is not None:
+            target._waiting.append(translated)
 
     def _measure(self) -> None:
         """Look at the size, which the player, the system or a change of display can change."""
@@ -256,9 +293,36 @@ class SDLWindow:
             # Movement from before the change is a position, and from after it a distance.
             pygame.event.clear(pygame.MOUSEMOTION)
 
+    def set_pointer_shape(self, shape: str) -> None:
+        with contextlib.suppress(pygame.error):  # a system without this one keeps the last
+            pygame.mouse.set_cursor(_POINTERS[shape])
+
+    def set_pointer_picture(self, pixels: bytes, width: int, height: int, x: int, y: int) -> None:
+        picture = pygame.image.frombytes(pixels, (width, height), "RGBA")
+        with contextlib.suppress(pygame.error):
+            pygame.mouse.set_cursor(pygame.Cursor((x, y), picture))
+
+    def get_clipboard(self) -> str:
+        try:
+            return str(pygame.scrap.get_text() or "") if pygame.scrap.has_text() else ""
+        except pygame.error:
+            return ""
+
+    def set_clipboard(self, text: str) -> None:
+        try:
+            pygame.scrap.put_text(text)
+        except pygame.error as exc:
+            raise BackendError(f"The system did not take the text: {exc}") from exc
+
     def present(self) -> None:
         assert self._window is not None
         self._window.flip()
+        if self._parent is not None:
+            self._parent._draw_here_again()
+
+    def _draw_here_again(self) -> None:
+        if self._native is not None and self._context is not None:
+            self._native.restore_context(self._context)
 
     def close(self) -> None:
         global _active
@@ -270,7 +334,15 @@ class SDLWindow:
         self._destroy()
 
     def _destroy(self) -> None:
+        for child in list(self._children.values()):
+            child.close()
         window, self._window = self._window, None
+        if self._parent is not None:
+            if window is not None:
+                self._parent._children.pop(window.id, None)
+                window.destroy()
+            self._parent._draw_here_again()
+            return
         gamepads, self._gamepads = self._gamepads, None
         try:
             if gamepads is not None:
@@ -284,7 +356,14 @@ class SDLWindow:
             pygame.display.quit()
 
 
-def _translate(event: pygame.event.Event, *, locked: bool = False) -> Event | None:
+_TOUCHES: dict[int, type[TouchDown] | type[TouchMove] | type[TouchUp]] = {
+    pygame.FINGERDOWN: TouchDown, pygame.FINGERMOTION: TouchMove, pygame.FINGERUP: TouchUp
+}  # fmt: skip
+
+
+def _translate(
+    event: pygame.event.Event, *, locked: bool = False, size: tuple[int, int] = (1, 1)
+) -> Event | None:
     kind = event.type
     if kind == pygame.QUIT or kind == pygame.WINDOWCLOSE:
         return CloseRequested()
@@ -308,6 +387,10 @@ def _translate(event: pygame.event.Event, *, locked: bool = False) -> Event | No
         return TextTyped(event.text)
     if kind == pygame.TEXTEDITING:
         return TextComposing(event.text)
+    if kind == pygame.DROPFILE:
+        return FileDropped(event.file)
+    if kind in _TOUCHES and _HAS_TOUCH_SCREENS:  # parts of the window's size
+        return _TOUCHES[kind](event.finger_id, event.x * size[0], event.y * size[1])
     if kind == pygame.WINDOWFOCUSLOST:
         return FocusLost()
     return None

@@ -112,11 +112,12 @@ class Polygon(Shape):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
         x, y, corners = _centered(_points(points, 3))
         super().__init__(
             x, y, fill=fill, outline=outline, outline_width=outline_width,
-            rotation=rotation, opacity=opacity, visible=visible, layer=layer,
+            rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow,
         )  # fmt: skip
         self._set_corners(corners)
 
@@ -197,12 +198,13 @@ class Ellipse(Shape):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
         self.width = width
         self.height = height
         super().__init__(
             x, y, fill=fill, outline=outline, outline_width=outline_width,
-            rotation=rotation, opacity=opacity, visible=visible, layer=layer,
+            rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow,
         )  # fmt: skip
 
     @property
@@ -278,8 +280,11 @@ class Arc(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(
+            x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
+        )
         self.radius = radius
         self.start = start
         self.end = end
@@ -419,8 +424,9 @@ class Curve(Visual):
         opacity: float = 1.0,
         visible: bool = True,
         layer: int = 0,
+        glow: bool = False,
     ) -> None:
-        super().__init__(0.0, 0.0, opacity=opacity, visible=visible, layer=layer)
+        super().__init__(0.0, 0.0, opacity=opacity, visible=visible, layer=layer, glow=glow)
         self._smooth = _flag("smooth", smooth)
         self.points = points
         self.rotation = rotation

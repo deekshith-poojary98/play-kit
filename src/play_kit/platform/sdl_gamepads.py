@@ -1,8 +1,8 @@
 """Gamepads through SDL's controller mappings, translated into Play-Kit events.
 
 SDL knows the layout of most gamepads, so that ``"a"`` is the same button on all of them.
-Devices without a known layout are left out. Without the mapping module, which pygame-ce
-keeps in a private package, there are simply no gamepads.
+Devices without a known layout are joysticks, whose buttons only have numbers. Without the
+mapping module, which pygame-ce keeps in a private package, all of them are.
 """
 
 from __future__ import annotations
@@ -18,6 +18,12 @@ from ..events import (
     GamepadDown,
     GamepadMove,
     GamepadUp,
+    JoystickConnected,
+    JoystickDisconnected,
+    JoystickDown,
+    JoystickHat,
+    JoystickMove,
+    JoystickUp,
 )
 
 _BUTTONS = {
@@ -53,6 +59,9 @@ class SDLGamepads:
     def __init__(self) -> None:
         self._module: Any = None
         self._open: dict[int, Any] = {}
+        self._others: dict[int, Any] = {}  # joysticks without a known layout
+        with contextlib.suppress(Exception):
+            pygame.joystick.init()
         try:
             from pygame._sdl2 import controller
 
@@ -63,6 +72,11 @@ class SDLGamepads:
 
     def translate(self, event: pygame.event.Event) -> Event | None:
         kind = event.type
+        if kind == pygame.JOYDEVICEADDED:
+            return self._connect_other(event.device_index)
+        other = self._others.get(getattr(event, "instance_id", -1))
+        if other is not None:
+            return self._translate_other(event)
         if self._module is None:
             return None
         if kind == pygame.CONTROLLERDEVICEADDED:
@@ -101,6 +115,37 @@ class SDLGamepads:
         self._open[number] = pad
         return GamepadConnected(number, name)
 
+    def _connect_other(self, index: int) -> Event | None:
+        try:
+            if self._module is not None and self._module.is_controller(index):
+                return None  # it is also announced as a gamepad
+            stick = pygame.joystick.Joystick(index)
+            number = stick.get_instance_id()
+            shape = (stick.get_numaxes(), stick.get_numbuttons(), stick.get_numhats())
+            name = str(stick.get_name() or "Joystick")
+        except Exception:
+            return None
+        if number in self._others or not any(shape):
+            return None
+        self._others[number] = stick
+        return JoystickConnected(number, name, *shape)
+
+    def _translate_other(self, event: pygame.event.Event) -> Event | None:
+        kind, number = event.type, event.instance_id
+        if kind == pygame.JOYBUTTONDOWN:
+            return JoystickDown(number, event.button)
+        if kind == pygame.JOYBUTTONUP:
+            return JoystickUp(number, event.button)
+        if kind == pygame.JOYAXISMOTION:
+            return JoystickMove(number, event.axis, float(event.value))
+        if kind == pygame.JOYHATMOTION:
+            return JoystickHat(number, event.hat, event.value[0], -event.value[1])
+        if kind == pygame.JOYDEVICEREMOVED:
+            with contextlib.suppress(Exception):
+                self._others.pop(number).quit()
+            return JoystickDisconnected(number)
+        return None
+
     def rumble(self, pad: int, strength: float, seconds: float) -> None:
         opened = self._open.get(pad)
         if opened is not None:
@@ -112,6 +157,7 @@ class SDLGamepads:
 
     def close(self) -> None:
         self._open.clear()
+        self._others.clear()
         if self._module is not None:
             with contextlib.suppress(Exception):
                 self._module.quit()

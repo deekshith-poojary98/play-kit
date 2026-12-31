@@ -21,7 +21,7 @@ from .objects import (
     Visual,
     _layer,
 )
-from .rendering.drawlist import DrawList
+from .rendering.drawlist import GLOW, DrawList
 from .shapes import Arc, Curve, Ellipse, Point, Polygon
 from .text import DEFAULT_SIZE, Font, Text
 
@@ -112,6 +112,18 @@ class Canvas:
             yield
         finally:
             self._draw_list.leave_clip(before)
+
+    @contextmanager
+    def glow(self) -> Iterator[None]:
+        """Add the colors drawn in a ``with`` block to the picture, like light, instead of
+        covering it. Lights that overlap get brighter."""
+        self._check_active()
+        before = self._draw_list.glow
+        self._draw_list.glow = GLOW
+        try:
+            yield
+        finally:
+            self._draw_list.glow = before
 
     def circle(
         self,
@@ -322,7 +334,7 @@ class Canvas:
                     f"canvas.draw() needs Play-Kit objects such as pk.Circle, got {obj!r}."
                 )
             if obj.visible:
-                obj._emit(self._draw_list)
+                obj._show(self._draw_list)
 
     def _check_active(self) -> None:
         if not self._active:
