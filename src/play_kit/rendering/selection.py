@@ -50,6 +50,7 @@ def open_window(
     vsync: bool = True,
     resizable: bool = False,
     fullscreen: bool = False,
+    icon: tuple[bytes, int, int] | None = None,
 ) -> tuple[Window, RenderBackend, BackendInfo]:
     """Open a window with the best renderer allowed by ``requested``.
 
@@ -64,7 +65,7 @@ def open_window(
     def open_native(*, opengl: bool) -> SDLWindow:
         return SDLWindow(
             width, height, title, opengl=opengl, vsync=vsync, resizable=resizable,
-            fullscreen=fullscreen,
+            fullscreen=fullscreen, icon=icon,
         )  # fmt: skip
 
     def open_gpu() -> tuple[Window, RenderBackend]:

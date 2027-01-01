@@ -28,7 +28,7 @@ Returns an `Application`. `background` is any [color](#colors). `backend` is
 | `app.width`, `app.height` | Canvas size in logical pixels. It follows the window with `scaling=False` |
 | `app.fullscreen` | Whether the program fills the display. Set it at any time |
 | `app.minimize()`, `app.maximize()` | Like the buttons of the window |
-| `app.icon` | The picture for the program: an image or a path |
+| `app.icon` | The picture for the program in the Dock or the taskbar: an image or a path. Until you set one, it is `None` and the program has the icon of Play-Kit |
 | `app.effect` | An [effect](#effects) for the whole picture, or `None` |
 | `app.fade_to(scene, seconds=0.6, *, color="black")` | Switch to another scene through a color |
 | `app.after`, `app.every`, `app.glide` | See [Scenes and time](#scenes-and-time) |

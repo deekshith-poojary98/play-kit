@@ -266,8 +266,14 @@ app.start()
 While the player drags the edge of the window, the system may hold the program up. The picture
 then adapts when the mouse is released.
 
-`app.minimize()` and `app.maximize()` do what the buttons of the window do. `app.icon` takes an
-image or a path for the picture that the system shows for your program.
+`app.minimize()` and `app.maximize()` do what the buttons of the window do.
+
+Your program has the icon of Play-Kit in the Dock or the taskbar. To show your own, give `app.icon` an
+image or a path:
+
+```py
+app.icon = "icon.png"
+```
 
 ## Screenshots
 

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from play_kit.platform import _sdl_native as native
+from play_kit.platform import sdl
 
 LIBS = "/venv/lib/python3.12/site-packages/pygame.libs"
 LINUX_MAPS = f"""\
@@ -99,3 +102,17 @@ def test_failure_to_enumerate_libraries_means_no_native_hooks(
 )
 def test_the_opengl_version_string_is_parsed(text: str, expected: tuple[int, int] | None) -> None:
     assert native.parse_gl_version(text) == expected
+
+
+def test_the_name_for_the_taskbar_of_windows() -> None:
+    assert native.program_name("Neon Survival!") == "PlayKit.NeonSurvival"
+    assert native.program_name("  ") == "PlayKit.Program"
+    assert len(native.program_name("x" * 500)) < 128
+    native.name_program("Any system")  # never raises
+
+
+def test_the_icon_of_play_kit_comes_with_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    icon = sdl._usual_icon()
+    assert icon is not None and icon.get_size() == (256, 256)
+    monkeypatch.setattr(sdl, "__file__", str(Path("nowhere") / "platform" / "sdl.py"))
+    assert sdl._usual_icon() is None  # a program without the file still starts

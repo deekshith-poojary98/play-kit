@@ -20,6 +20,7 @@ import subprocess
 import sys
 import warnings
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -749,3 +750,44 @@ def test_a_simulated_gamepad_works_from_plugging_in_to_unplugging(backend: str) 
     assert log[3] == (True, (1, 0), 1)
     assert log[4:6] == ["-a", "-right_trigger"]
     assert log[6] == (False, (0, 0), 0)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("own", [False, True])
+def test_every_window_has_the_icon_of_the_program(
+    backend: str, own: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shown: list[tuple[int, tuple[int, int], bytes]] = []
+
+    class Window(pygame.Window):
+        def set_icon(self, icon: pygame.Surface) -> None:
+            shown.append((self.id, icon.get_size(), pygame.image.tobytes(icon, "RGBA")))
+            super().set_icon(icon)
+
+    monkeypatch.setattr(pygame, "Window", Window)
+    app = make_app(backend)
+    usual = pk.load_image(Path(pk.__file__).with_name("icon.png"))
+    red, blue = pk.Image.blank(32, 32, "red"), pk.Image.blank(64, 64, "blue")
+    if own:
+        app.icon = red
+    seen = []
+
+    @app.on_update
+    def update(frame: pk.Frame) -> None:
+        seen.append(len(shown))
+        if frame.number == 2:
+            app.open_window(100, 80, "Side")
+        elif frame.number == 5:
+            app.icon = blue
+        elif frame.number == 7:
+            app.stop()
+
+    app.start()
+    first = red if own else usual
+    assert shown[0][1] == first.size  # from the first moment, and never another one before
+    before, after = shown[: seen[5]], shown[seen[5] :]
+    assert {size for _, size, _ in before} == {first.size}
+    assert len({window for window, _, _ in before}) == 2
+    assert len(after) == 2 and {size for _, size, _ in after} == {blue.size}
+    if own:
+        assert shown[0][2] == bytes([255, 0, 0, 255]) * 32 * 32

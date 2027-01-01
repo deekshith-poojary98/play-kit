@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import sys
 import warnings
+from pathlib import Path
 
 from .._pygame import pygame
 from ..errors import BackendError, LifecycleError
@@ -93,6 +94,18 @@ def ensure_available() -> None:
         )
 
 
+def _surface(pixels: bytes, width: int, height: int) -> pygame.Surface:
+    return pygame.image.frombytes(pixels, (width, height), "RGBA")
+
+
+def _usual_icon() -> pygame.Surface | None:
+    """Play-Kit's own icon. Without one, the system would show that of pygame."""
+    try:
+        return pygame.image.load(Path(__file__).parents[1] / "icon.png")
+    except (OSError, pygame.error):  # a packaged program may have left the file out
+        return None
+
+
 class SDLWindow:
     """A native window. With ``opengl=True`` it carries an OpenGL 3.3 core context.
 
@@ -111,6 +124,7 @@ class SDLWindow:
         resizable: bool = False,
         fullscreen: bool = False,
         parent: SDLWindow | None = None,
+        icon: tuple[bytes, int, int] | None = None,
     ) -> None:
         if parent is None:
             ensure_available()
@@ -133,6 +147,12 @@ class SDLWindow:
         self._gamepads: SDLGamepads | None = None
         self._window: pygame.Window | None = None
         self._locked = False
+        self._icon: pygame.Surface | None
+        if parent is not None:
+            self._icon = parent._icon
+        else:
+            self._icon = _usual_icon() if icon is None else _surface(*icon)
+            _sdl_native.name_program(title)
         pygame.display.init()
         if opengl:
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
@@ -147,6 +167,7 @@ class SDLWindow:
             self._window = pygame.Window(
                 title, (width, height), opengl=opengl, allow_high_dpi=True, resizable=resizable
             )
+            self._show_icon()  # at once: every new window brings back the icon of pygame
             if fullscreen:
                 self.set_fullscreen(True)
             if not opengl:
@@ -275,8 +296,15 @@ class SDLWindow:
             self._window.maximize()
 
     def set_icon(self, pixels: bytes, width: int, height: int) -> None:
-        if self._window is not None:
-            self._window.set_icon(pygame.image.frombytes(pixels, (width, height), "RGBA"))
+        self._icon = _surface(pixels, width, height)
+        self._show_icon()
+        for child in self._children.values():
+            child._icon = self._icon
+            child._show_icon()
+
+    def _show_icon(self) -> None:
+        if self._window is not None and self._icon is not None:
+            self._window.set_icon(self._icon)
 
     def rumble(self, pad: int, strength: float, seconds: float) -> None:
         if self._gamepads is not None:

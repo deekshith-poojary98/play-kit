@@ -165,7 +165,7 @@ class Application(HookOwner, Planner):
 
     @property
     def icon(self) -> Image | None:
-        """The picture that the system shows for the program, or None for its usual one.
+        """The picture that the system shows for the program, or None while it is Play-Kit's own.
 
         Assign an image or a path. Square pictures of 256 pixels or more look best.
         """
@@ -177,9 +177,14 @@ class Application(HookOwner, Planner):
         self._show_icon()
 
     def _show_icon(self) -> None:
-        if self._window is not None and self._icon is not None:
-            pixels = _straight(self._icon._region_pixels())
-            self._window.set_icon(pixels, self._icon.width, self._icon.height)
+        icon = self._icon_pixels()
+        if self._window is not None and icon is not None:
+            self._window.set_icon(*icon)
+
+    def _icon_pixels(self) -> tuple[bytes, int, int] | None:
+        if self._icon is None:
+            return None
+        return _straight(self._icon._region_pixels()), self._icon.width, self._icon.height
 
     @property
     def fullscreen(self) -> bool:
@@ -498,6 +503,7 @@ class Application(HookOwner, Planner):
         window, renderer, info = open_window(
             self._width, self._height, self._title, self._requested_backend,
             vsync=self._vsync, resizable=self._resizable, fullscreen=self._fullscreen,
+            icon=self._icon_pixels(),
         )  # fmt: skip
 
         def open_audio() -> AudioOutput:

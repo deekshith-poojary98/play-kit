@@ -112,7 +112,7 @@ repository, not in the PyPI package, so run them from a checkout:
 
 Each folder has a README with the controls. The games need Play-Kit 0.2.0 or newer.
 
-## Status: 0.3.0
+## Status: 0.3.1
 
 An early release: the API may still change before 1.0. What it can do:
 
@@ -155,6 +155,8 @@ Raspberry Pi and the browser are out of scope for 0.x. Details, and exactly what
   antialiasing, and snaps ordinary circles to whole pixels (at most 0.5 px).
 - One application per process; a second one raises `pk.LifecycleError`. One application can have
   several windows, and the CPU draws all but the first.
+- The CPU renderer is slow at enlarging many pictures smoothly, above all when they turn or change size.
+  Use `smooth=False`, or pictures that already have their final size.
 - Effects need the GPU renderer. The CPU renderer draws without them, and warns.
 - Physics is written in Python: about 150 bodies can move at once.
 - Network messages are not encrypted. Networking is tested with several programs on one computer, not

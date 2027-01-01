@@ -11,9 +11,9 @@ import pytest
 from data import ENEMIES, GIVES, WEAPONS
 from game import Game
 from levels import LEVELS, WALLS
-from sim import Enemy
+from sim import Enemy, Shot
 from storage import load_reached, save_reached
-from view import View, atlas
+from view import NEAR, Bit, Burst, View, atlas
 
 import play_kit as pk
 from play_kit.testing import HeadlessResult, key_down, key_up, mouse_move_by, run_headless
@@ -193,3 +193,57 @@ def test_effects_stay_bounded() -> None:
         view.update()
     assert len(view.bits) <= 160
     assert all(len(marks) <= 8 for marks in view.stains.values())
+
+
+def explosion(app: pk.Application, game: Game, away: float) -> tuple[bytes, bytes]:
+    """The same moment without and with an explosion so far ahead, or behind with less than 0."""
+    game.begin(0)
+    game._play = lambda: None  # type: ignore[method-assign]
+    p, clock = game.sim.player, game.clock
+    empty = run(app, 1).pixels
+    x, y = p.x + math.cos(p.angle) * away, p.y + math.sin(p.angle) * away
+    game.clock = clock
+    game.view.bursts.append(Burst("blast", x, y, 0.5, 1.4, 0.45))
+    return empty, run(app, 1).pixels
+
+
+@pytest.mark.parametrize("away", [0.125, 0.2, 0.299, 0.3, 0.301, 0.42, 0.6, 1.0, 2.0])
+def test_explosions_are_seen_however_near(built: tuple[pk.Application, Game], away: float) -> None:
+    empty, lit = explosion(*built, away)
+    assert lit != empty
+
+
+@pytest.mark.parametrize("away", [0.115, 0.05, 0.0, -0.1, -0.3, -2.0])
+def test_explosions_behind_the_player_are_not_drawn(
+    built: tuple[pk.Application, Game], away: float
+) -> None:
+    empty, same = explosion(*built, away)
+    assert same == empty
+
+
+def test_nothing_is_placed_behind_the_player(built: tuple[pk.Application, Game]) -> None:
+    _app, game = built
+    game.begin(0)
+    sim, view = game.sim, game.view
+    p = sim.player
+    ux, uy = math.cos(p.angle), math.sin(p.angle)
+    for step in range(-100, 101):
+        x, y = p.x + ux * step / 100, p.y + uy * step / 100
+        sim.enemies[:] = [Enemy(ENEMIES["husk"], "husk", x, y, 0.0, 45)]
+        sim.shots[:] = [Shot("ember", x, y, 0.0, 0.0, 1.0, False)]
+        view.bursts[:] = [Burst("blast", x, y, 0.5, 1.4, 0.45)]
+        view.bits[:] = [Bit(x, y, 0.5, 0.0, 0.0, 0.0, 0.1, "#ffffff", 1.0)]
+        kinds = {entry[1] for entry in view._things(ux, uy)}
+        assert all(entry[0] >= NEAR for entry in view._things(ux, uy))
+        assert ({2, 3, 4, 5} <= kinds) == (step / 100 >= NEAR)
+
+
+def test_an_explosion_looks_smaller_from_afar(built: tuple[pk.Application, Game]) -> None:
+    app, game = built
+
+    def changed(away: float) -> int:
+        game.view.bursts.clear()
+        empty, lit = explosion(app, game, away)
+        return sum(a != b for a, b in zip(empty[::4], lit[::4], strict=True))
+
+    assert changed(1.0) > changed(2.0) > 0

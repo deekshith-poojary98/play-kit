@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1 - 2027-01-01
+
+Programs and levels made for 0.3.0 work unchanged.
+
+### Fixed
+
+- Programs show the icon of Play-Kit in the Dock and the taskbar, and not that of pygame. `app.icon` still
+  sets your own, and it now stays when the program opens a second window.
+- The game Ember Crypt no longer stops with "width can't be negative" when something explodes right in
+  front of the player.
+
 ## 0.3.0 - 2027-01-01
 
 Programs and levels made for 0.2.0 work unchanged.

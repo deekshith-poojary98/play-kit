@@ -96,6 +96,8 @@ tracking. None is justified by a measured problem yet.
   narrow.
 - About 150 bodies that move at once are a rough limit for `pk.Physics`. Bodies at rest are almost
   free.
+- On the CPU renderer, enlarging pictures smoothly is slow, above all when they turn or change size.
+  Use `smooth=False`, or pictures that already have their final size.
 - Check `app.backend` when performance surprises you; a CPU fallback is the
   usual cause on machines without a working GPU driver.
 

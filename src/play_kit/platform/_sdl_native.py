@@ -15,6 +15,7 @@ Windows is implemented from the documented Win32 API but has not been tested.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import re
@@ -66,6 +67,26 @@ def _loaded_libraries() -> list[str]:
     if sys.platform == "win32":
         return _windows_modules()
     return []
+
+
+def name_program(title: str) -> None:
+    """Tell Windows that this is a program of its own, and not one more window of Python.
+
+    Without it, the taskbar may show the icon of Python. Nothing happens on other systems, in a
+    packaged program, which has its own file, or when the program has a name already.
+    """
+    if sys.platform != "win32" or getattr(sys, "frozen", False):
+        return
+    with contextlib.suppress(OSError, AttributeError):  # pragma: no cover - needs Windows
+        shell32 = ctypes.WinDLL("shell32")
+        name = ctypes.c_wchar_p()
+        if shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(name)) != 0:
+            shell32.SetCurrentProcessExplicitAppUserModelID(program_name(title))
+
+
+def program_name(title: str) -> str:
+    """A name as Windows wants it: short, and without spaces."""
+    return "PlayKit." + (re.sub(r"\W+", "", title)[:100] or "Program")
 
 
 def _windows_modules() -> list[str]:  # pragma: no cover - needs Windows

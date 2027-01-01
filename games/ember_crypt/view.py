@@ -25,6 +25,7 @@ RAYS = 640
 STRIP = WIDTH / RAYS
 PLANE = 0.86  # half the width of the view, one unit ahead
 FOCAL = WIDTH / 2 / PLANE
+NEAR = 0.12  # nothing is drawn nearer than this, or behind the player
 FLOOR_COLUMNS, FLOOR_ROWS = 320, 96
 FLOOR_PIXEL = 4
 DOTS = 96  # sprite pixels in one unit
@@ -371,7 +372,7 @@ class View:
         def see(x: float, y: float, size: float) -> tuple[float, float] | None:
             ox, oy = x - p.x, y - p.y
             depth = ox * ux + oy * uy
-            if depth < 0.12:
+            if depth < NEAR:
                 return None
             across = (oy * ux - ox * uy) / depth * FOCAL
             if abs(across) > WIDTH / 2 + size / depth * FOCAL:
@@ -401,7 +402,8 @@ class View:
                 found.append((spot[0], 3, spot[1], name, shot.z, shot.kind))
         for burst in self.bursts:
             if spot := see(burst.x, burst.y, 2.0):
-                found.append((spot[0] - 0.3, 4, spot[1], burst))
+                # Nearer than what it hit, which would hide it, but still in front of the player.
+                found.append((max(NEAR, spot[0] - 0.3), 4, spot[1], burst))
         for bit in self.bits:
             if spot := see(bit.x, bit.y, 0.2):
                 found.append((spot[0], 5, spot[1], bit))
