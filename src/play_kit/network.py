@@ -46,6 +46,7 @@ _HELLO_TIME = 5.0
 _PING_TIME = 1.0
 SILENCE = 10.0
 """Seconds without any sign of life after which a connection counts as lost."""
+_GOODBYE_TIME = 2.0  # for the other side to read what was sent before closing
 _CALL_TIME = 1.0  # between the calls of a host on the local network
 
 _FRAME = struct.Struct(">IB")
@@ -159,16 +160,26 @@ class _Stream:
         return frames, open_
 
     def finish(self) -> None:
-        """Send what is left, for at most a second, and close."""
+        """Send what is left, and close once the other side has read it.
+
+        Closing while the other side still sends would make its system throw away what it has
+        not read yet. So this waits for it to close as well, in a thread, to not hold up the
+        program. It is no daemon: a program that ends right away still says goodbye.
+        """
+        try:
+            threading.Thread(target=self._finish, name="play-kit-goodbye").start()
+        except RuntimeError:  # Python is shutting down
+            self._finish()
+
+    def _finish(self) -> None:
+        end = _now() + _GOODBYE_TIME
         with contextlib.suppress(OSError):
-            if self._outgoing:
-                self.sock.settimeout(1.0)
-                self.sock.sendall(self._outgoing)
-                self.sock.setblocking(False)
+            self.sock.settimeout(_GOODBYE_TIME)
+            self.sock.sendall(self._outgoing)
             self.sock.shutdown(socket.SHUT_WR)
-            # Closing with unread data would make the system take back what was just sent.
-            for _ in range(64):
-                if not self.sock.recv(256 * 1024):
+            while (left := end - _now()) > 0:
+                self.sock.settimeout(left)
+                if not self.sock.recv(65536):
                     break
         with contextlib.suppress(OSError):
             self.sock.close()
@@ -387,6 +398,8 @@ class Connection:
         """Take in everything that arrived. Returns the messages."""
         assert self._stream is not None
         messages: list[Any] = []
+        if self._state == "closed":  # the stream belongs to its last thread now
+            return messages
         try:
             frames, open_ = self._stream.receive()
             for kind, data in frames:

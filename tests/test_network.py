@@ -113,6 +113,22 @@ def test_what_was_sent_right_before_closing_arrives(table: Table) -> None:
     assert not link.connected
 
 
+def test_the_goodbye_arrives_although_the_other_side_keeps_sending(table: Table) -> None:
+    link = table.join("Ada")
+    table.until(lambda: link.connected and bool(table.host.players))
+    table.host.send("game over")
+    started = time.monotonic()
+    table.host.close()
+    assert time.monotonic() - started < 0.5  # it must not hold up the program
+    for n in range(100):  # a slow frame: nothing is read, and the game does not know yet
+        link.send(n)
+        time.sleep(0.002)
+    assert link.connected
+    table.until(lambda: ("Ada", "game over") in table.events)
+    table.until(lambda: not link.connected)
+    assert link.reason == "the other side left"
+
+
 def test_fast_messages(table: Table) -> None:
     link = table.join("Ada")
     table.until(lambda: link._udp_works and bool(table.host.players))

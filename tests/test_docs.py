@@ -116,7 +116,8 @@ def test_public_install_docs_use_pypi() -> None:
         assert "pip install -e path/to/play-kit" not in text, path.name
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.1.0 - 2026-12-30" in changelog
-    assert "Unreleased" not in changelog
+    assert "## 0.2.0 - 2027-01-01" in changelog
+    assert "Unreleased" not in changelog and "in development" not in changelog
 
 
 def test_distribution_is_named_play_kit_2d_everywhere() -> None:

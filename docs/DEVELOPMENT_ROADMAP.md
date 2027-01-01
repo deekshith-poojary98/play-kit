@@ -23,8 +23,7 @@ API contract, rendering design, risks. See [ARCHITECTURE.md](ARCHITECTURE.md),
 
 ### Phase 3: Foundation (in this order)
 
-Version 0.1.0 includes items 1 and 2. Items 3 to 9 are planned for later
-releases and are not part of 0.1.0.
+Version 0.1.0 includes items 1 and 2, and version 0.2.0 items 3 to 9.
 
 Each item ships with tests on both renderers, docs, and an example.
 
@@ -44,7 +43,7 @@ Each item ships with tests on both renderers, docs, and an example.
 9. **Tutorials**: done for 0.2.0. [The tutorial](tutorial.md) builds a complete small game.
 
 ### Phase 4: Benchmarking
-Planned after 0.1.0.
+Planned after 0.2.0.
 
 Sprites at 100 / 1,000 / 5,000 / 10,000, particle counts, windowed
 frame-time percentiles, CPU and memory over time, on macOS, Windows and Linux.
@@ -76,10 +75,10 @@ The foundation then carried what was out of scope before:
 - Networking
 - A level editor
 
-Still to do before the release: a run on real Windows and Linux machines, a real gamepad and touch
+Still to check: a run on real Windows and Linux machines, a real gamepad and touch
 screen, and a game between two computers. See [PLATFORMS.md](PLATFORMS.md).
 
-## After 0.1 (direction, not commitment)
+## After 0.2 (direction, not commitment)
 - A wgpu (Metal / Vulkan / Direct3D 12) renderer, motivated by macOS OpenGL
   deprecation
 - Performance overlay (`app.diagnostics`)

@@ -5,9 +5,8 @@ Fight through three levels under an old graveyard, find the keys, and put out th
 
 ## Install and run
 
-The game needs the Play-Kit in this repository, which is newer than the one on PyPI. From the
-repository root, with the project virtual environment active and Play-Kit installed by
-`pip install -e .`:
+The game needs Play-Kit 0.2.0 or newer (`pip install play-kit-2d`). From the repository root, with
+the virtual environment active:
 
 ```
 python games/ember_crypt/game.py

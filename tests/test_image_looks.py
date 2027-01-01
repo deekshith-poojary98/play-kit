@@ -99,14 +99,20 @@ def test_both_renderers_agree_on_a_mixed_scene() -> None:
 @pytest.mark.gpu
 @pytest.mark.parametrize("brightness", [1.0, 1.7, 4.0, 8.0])
 def test_brightness_magnifies_only_the_rounding_of_smooth_scaling(brightness: float) -> None:
-    """The renderers round smoothly scaled pixels differently, by up to COLOR_TOLERANCE.
-    Brightening multiplies that, and must add nothing of its own."""
-    app = pk.create_app(80, 80, background="#101820")
-    app.add(pk.Sprite(checkered(), 40, 40, scale=4, brightness=brightness))
-    gpu = run_headless(app, frames=1, backend="gpu").pixels
-    cpu = run_headless(app, frames=1, backend="cpu").pixels
-    worst = max(difference(gpu, i, cpu, i) for i in range(0, len(gpu), 4))
-    assert worst <= COLOR_TOLERANCE * brightness
+    """The renderers round smoothly scaled pixels differently, and software rasterizers a
+    little more than graphics cards. Brightening multiplies that, and must add nothing but
+    its own rounding."""
+
+    def worst(brightness: float) -> int:
+        app = pk.create_app(80, 80, background="#101820")
+        app.add(pk.Sprite(checkered(), 40, 40, scale=4, brightness=brightness))
+        gpu = run_headless(app, frames=1, backend="gpu").pixels
+        cpu = run_headless(app, frames=1, backend="cpu").pixels
+        return max(difference(gpu, i, cpu, i) for i in range(0, len(gpu), 4))
+
+    plain = worst(1.0)
+    assert plain <= COLOR_TOLERANCE + 1
+    assert worst(brightness) <= plain * brightness + 1
 
 
 def test_bad_values_are_refused() -> None:

@@ -611,6 +611,8 @@ def test_locking_the_mouse_in_a_real_window(backend: str) -> None:
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # Other tests in this process loaded sounds, and this computer may have no sound device.
+        warnings.simplefilter("ignore", pk.SoundUnavailableWarning)
         app.start()
     assert seen["locked"] == (True, False)
     assert seen["dx"] == pytest.approx(500, abs=200)

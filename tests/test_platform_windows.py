@@ -28,8 +28,9 @@ def post(kind, window, **values):
 
 def run_script(body: str) -> str:
     env = {**os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}
+    env["PYTHONIOENCODING"] = "utf-8"  # Windows would print in the alphabet of its country
     done = subprocess.run(
-        [sys.executable, "-B", "-c", START + body], capture_output=True, text=True, env=env,
+        [sys.executable, "-B", "-c", START + body], capture_output=True, encoding="utf-8", env=env,
         timeout=40, check=False,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr

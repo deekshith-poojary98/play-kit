@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import gc
 import math
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -18,6 +19,7 @@ import pytest
 from test_rendering_parity import COLOR_TOLERANCE, difference, unexplained_pixels
 
 import play_kit as pk
+from play_kit.rendering import gpu as gpu_module
 from play_kit.rendering.cpu import SoftwareBackend
 from play_kit.rendering.drawlist import UNIFORM_BLOCK_BYTES, DrawList
 from play_kit.rendering.resources import ImageData
@@ -604,3 +606,24 @@ def test_polygon_batches_work_on_apples_software_rasterizer() -> None:
         [sys.executable, "-c", program], capture_output=True, text=True, timeout=120, check=False
     )
     assert result.returncode == 0 and "ok" in result.stdout, f"{result.stdout}\n{result.stderr}"
+
+
+def test_no_shader_uses_a_word_that_glsl_reserves() -> None:
+    """Apple's compiler accepts these as names, and those of other systems refuse them."""
+    reserved = {
+        "active", "asm", "attribute", "buffer", "cast", "class", "coherent", "common", "double",
+        "enum", "extern", "external", "filter", "fixed", "goto", "half", "inline", "input",
+        "interface", "long", "namespace", "noinline", "output", "packed", "partition", "patch",
+        "precise", "public", "readonly", "resource", "row_major", "sample", "shared", "short",
+        "sizeof", "static", "subroutine", "superp", "template", "this", "typedef", "union",
+        "unsigned", "using", "varying", "volatile", "writeonly",
+    }  # fmt: skip
+    shaders = {
+        name: text
+        for name, text in vars(gpu_module).items()
+        if isinstance(text, str) and ("SHADER" in name or "TEMPLATE" in name)
+    }
+    assert len(shaders) >= 8
+    for name, text in shaders.items():
+        code = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.DOTALL)
+        assert not reserved & set(re.findall(r"[A-Za-z_]\w*", code)), name

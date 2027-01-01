@@ -1,6 +1,6 @@
 # Platform support
 
-Play-Kit 0.1 targets desktop macOS, Windows 10/11 and Linux. A platform is
+Play-Kit targets desktop macOS, Windows 10/11 and Linux. A platform is
 called **verified** only after the full test suite, including the real-window
 and GPU tests, has run on it. Being "expected to work" does not count.
 

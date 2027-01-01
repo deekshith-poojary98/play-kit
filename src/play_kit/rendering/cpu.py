@@ -297,9 +297,7 @@ class SoftwareBackend:
         if self._versions.get(image.id, image.version) != image.version:
             self._release_images([image.id])
         look = tint or (red, green, blue, alpha, flash, record[7])
-        # Turned pictures get empty corners in the color of a texel. That only shows as light.
-        clean = rotation != 0.0 and self._blend != pygame.BLEND_PREMULTIPLIED
-        key = (image.id, crop, flips, size, rotation, smooth, look, clean)
+        key = (image.id, crop, flips, size, rotation, smooth, look)
         surface = self._transformed.get(key)
         if surface is None:
             surface = self._transform_image(
@@ -311,7 +309,9 @@ class SoftwareBackend:
                 color = int(record[7])
                 target = (color >> 16, color >> 8 & 255, color & 255)
                 surface = _brighten(surface, (red, green, blue), alpha, flash / 255.0, target)
-            if clean:
+            if rotation:
+                # Turning leaves empty corners in the color of a texel. Light adds that color to
+                # the picture, and so does SDL's blending on processors with AVX2.
                 surface.blit(_white(surface), (0, 0), special_flags=pygame.BLEND_RGB_MIN)
             if image.id in self._opaque and alpha >= 1.0 and not rotation:
                 surface = surface.convert(self._target)  # copying is faster than blending

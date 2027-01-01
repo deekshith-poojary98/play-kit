@@ -237,4 +237,4 @@ pip install play-kit-2d
 - [Platform support](PLATFORMS.md): what is verified, and what is not
 - [Roadmap](DEVELOPMENT_ROADMAP.md)
 
-Play-Kit 0.1.0 is the first public release. MIT licensed.
+The current version is Play-Kit 0.2.0. MIT licensed.

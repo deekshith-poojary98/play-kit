@@ -159,8 +159,8 @@ void main() {
         }
         vec4 color = image_color(texel);  // premultiplied
         color.rgb = min(color.rgb * v_fill.rgb, color.a);  // premultiplied: alpha is white
-        int packed = int(v_kind_outline.z);  // exact: adding 0.5 would round up near 2^24
-        vec3 flash = vec3(packed >> 16, (packed >> 8) & 255, packed & 255) / 255.0;
+        int rgb = int(v_kind_outline.z);  // exact: adding 0.5 would round up near 2^24
+        vec3 flash = vec3(rgb >> 16, (rgb >> 8) & 255, rgb & 255) / 255.0;
         color.rgb = mix(color.rgb, flash * color.a, float(sampling >> 1) / 255.0);
         frag_color = color * v_fill.a * coverage;
         frag_color.a *= v_solid;
@@ -358,8 +358,8 @@ void main() {
     vec2 place = clamp(v_local / (2.0 * v_half) + 0.5, 0.0, 1.0) * size;
     vec4 color = clamp(effect(place), 0.0, 1.0);
     color.rgb = min(color.rgb * v_fill.rgb, 1.0);
-    int packed = int(v_kind_outline.z);
-    vec3 flash = vec3(packed >> 16, (packed >> 8) & 255, packed & 255) / 255.0;
+    int rgb = int(v_kind_outline.z);
+    vec3 flash = vec3(rgb >> 16, (rgb >> 8) & 255, rgb & 255) / 255.0;
     color.rgb = mix(color.rgb, flash, float(int(v_kind_outline.y + 0.5) >> 1) / 255.0);
     u_color = vec4(color.rgb * color.a, color.a) * v_fill.a * coverage;
     u_color.a *= v_solid;

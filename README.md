@@ -90,7 +90,7 @@ small one, step by step.
 
 ## Level editor
 
-Play-Kit 0.2.0 comes with an editor for levels made of tiles. Paint them, run and jump through them,
+Play-Kit comes with an editor for levels made of tiles. Paint them, run and jump through them,
 and load them in your game with `pk.load_level("level.json")`:
 
 ```
@@ -109,30 +109,23 @@ repository, not in the PyPI package, so run them from a checkout:
 | [Project Bastion](https://github.com/deekshith-poojary98/play-kit/tree/main/games/project_bastion) | Tower defense with mazes | `python games/project_bastion/game.py` |
 | [Ember Crypt](https://github.com/deekshith-poojary98/play-kit/tree/main/games/ember_crypt) | First-person shooter | `python games/ember_crypt/game.py` |
 
-Each folder has a README with the controls. The games need the Play-Kit in this
-repository, which is newer than the one on PyPI: `pip install -e .`
+Each folder has a README with the controls. The games need Play-Kit 0.2.0 or newer.
 
-## Status: 0.1.0, first public release
+## Status: 0.2.0
 
-Works today: windows, circles and rectangles (fill, outline, rotation,
-transparency), images and sprites, text, persistent objects and immediate
-drawing,
-layers and scene switching, frame-rate-independent updates, keyboard and mouse
-input, GPU and CPU renderers with automatic selection, headless testing.
+An early release: the API may still change before 1.0. What it can do:
 
-Also works: vsync (`pk.create_app(vsync=False)` to turn it off), HiDPI
-rendering with coordinates that stay in logical pixels, `app.display` (real
-size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
-a second application, and a broken pygame installation.
-
-Coming in 0.2.0, and already in this repository: straight lines, mouse lock,
-fixed updates at a constant rate, custom fonts, brightness and flash effects, images
-with changing pixels, drawing by a corner or edge, a camera, groups, canvas layers,
-sounds, music, clickable areas, polygons, ellipses, arcs, curves, round corners, clipping,
-overlap checks, the mouse wheel, typed text, input events, gamepads, fullscreen and
-resizable windows, screenshots, scenes with their own functions, timers and smooth movement,
-animated sprites, particles, glow, effects in GLSL, drawing into images, tile maps and a level
-editor, physics, networking, buttons and text fields, and several windows.
+- **Drawing:** circles, rectangles, ellipses, lines, polygons, arcs, curves, images, sprites, and
+  text, also in your own fonts. Layers, groups, clipping, and drawing into images.
+- **Worlds:** a camera, scenes with their own functions, tile maps with a level editor, and physics.
+- **Movement and effects:** updates at any frame rate or at a fixed one, timers, smooth movement,
+  animated sprites, particles, glow, flashes, and effects in GLSL.
+- **Input:** keyboard, mouse, mouse lock, typed text, gamepads, joysticks, touch, and events.
+- **Interface:** buttons, checkboxes, sliders, text fields, and clickable areas.
+- **Sound** effects and music, and **networking** between programs.
+- **Windows:** fullscreen, resizable, and several at once. Sharp on high-density displays, with
+  vsync, and screenshots.
+- **GPU and CPU renderers** with automatic selection, and headless testing.
 
 See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
 

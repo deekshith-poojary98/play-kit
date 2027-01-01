@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 - in development
+## 0.2.0 - 2027-01-01
+
+Programs written for 0.1.0 run unchanged.
 
 ### Added
 
@@ -90,7 +92,6 @@
 
 ### Fixed
 
-- The CPU renderer could draw dark dots in very bright, partly transparent images.
 - The CPU renderer drew narrow images too wide when they were turned and reached far outside the
   window.
 - On a high-density display, text could come out at the wrong size. Size 30 was drawn
