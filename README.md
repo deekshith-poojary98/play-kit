@@ -112,7 +112,7 @@ repository, not in the PyPI package, so run them from a checkout:
 
 Each folder has a README with the controls. The games need Play-Kit 0.2.0 or newer.
 
-## Status: 0.2.0
+## Status: 0.3.0
 
 An early release: the API may still change before 1.0. What it can do:
 

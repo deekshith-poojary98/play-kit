@@ -54,7 +54,7 @@ from .tilemap import Blocked, TileMap
 from .timeline import Glide, Timer
 from .timing import Frame
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Animation",

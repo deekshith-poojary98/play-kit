@@ -117,6 +117,7 @@ def test_public_install_docs_use_pypi() -> None:
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.1.0 - 2026-12-30" in changelog
     assert "## 0.2.0 - 2027-01-01" in changelog
+    assert "## 0.3.0 - 2027-01-01" in changelog
     assert "Unreleased" not in changelog and "in development" not in changelog
 
 

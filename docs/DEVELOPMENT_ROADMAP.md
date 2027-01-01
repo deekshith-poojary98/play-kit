@@ -78,7 +78,12 @@ The foundation then carried what was out of scope before:
 Still to check: a run on real Windows and Linux machines, a real gamepad and touch
 screen, and a game between two computers. See [PLATFORMS.md](PLATFORMS.md).
 
-## After 0.2 (direction, not commitment)
+### Done for 0.3.0
+
+- A new level editor, with layers, selecting, copying, tiles to begin with, and a list of pictures in
+  any folder
+
+## After 0.3 (direction, not commitment)
 - A wgpu (Metal / Vulkan / Direct3D 12) renderer, motivated by macOS OpenGL
   deprecation
 - Performance overlay (`app.diagnostics`)

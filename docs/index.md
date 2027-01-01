@@ -237,4 +237,4 @@ pip install play-kit-2d
 - [Platform support](PLATFORMS.md): what is verified, and what is not
 - [Roadmap](DEVELOPMENT_ROADMAP.md)
 
-The current version is Play-Kit 0.2.0. MIT licensed.
+The current version is Play-Kit 0.3.0. MIT licensed.

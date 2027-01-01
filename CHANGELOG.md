@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.3.0 - 2027-01-01
 
 Programs and levels made for 0.2.0 work unchanged.
 
