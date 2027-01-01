@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+Programs and levels made for 0.2.0 work unchanged.
+
+### Added
+
+- The level editor can draw lines, use larger brushes, and select, move, copy, and paste. It shows what
+  the next click will do.
+- Levels have three layers: behind the player, with the player, and in front.
+  `pk.load_level(path, "back")` and `pk.load_level(path, "front")` load the scenery.
+- The level editor shows the pictures in any folder, and adds the one you click.
+- A new level starts with ground, a player, and a set of tiles. Tiles can have names, and a level can
+  have a background color in the editor.
+
+### Changed
+
+- The level editor has a new look, with a toolbar, a panel for tiles, and one for layers and properties.
+  Keys now choose tools instead of tiles, and the numbers 1 to 9 choose tiles.
+
 ## 0.2.0 - 2027-01-01
 
 Programs written for 0.1.0 run unchanged.

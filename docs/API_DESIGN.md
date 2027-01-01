@@ -310,6 +310,9 @@ print(round(ball.x), result.pixel(190, 300))
   other, and says what was in the way.
 - **The editor is a Play-Kit program,** and its files are JSON that one can also write by hand. What is
   missing in the editor is probably missing in the framework.
+- **Three layers with names,** and not any number of them: behind the player, with the player, and in
+  front. Each one is an ordinary `TileMap`, so a game decides where it goes. Only the main one can be
+  solid, so that scenery never stops anybody by accident.
 
 ## Physics: decisions
 

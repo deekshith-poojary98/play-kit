@@ -83,4 +83,4 @@ screen, and a game between two computers. See [PLATFORMS.md](PLATFORMS.md).
   deprecation
 - Performance overlay (`app.diagnostics`)
 
-- Levels with several layers in one file, and freely placed objects in the editor
+- Freely placed objects in the editor, and tiles that choose their own edges

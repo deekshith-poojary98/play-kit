@@ -36,7 +36,8 @@ structure *and* by tests, so it can't erode silently.
    overlap.py     Which shapes touch, and the search tree for many of them
    network.py     Host, Connection, GameSearch: sockets, and no threads in user code
    side_window.py One more window of an application
-   level.py       Level files; editor.py is a program that writes them
+   level.py       Level files; editor.py is a program that writes them,
+                  and _editor_look.py has its colors, icons, and first tiles
    sound.py       Sound, Playback, Music, and the mixer that owns the voices
    canvas.py      Canvas: immediate drawing (builds the same objects)
    input.py       Keyboard / Mouse state, key-name vocabulary

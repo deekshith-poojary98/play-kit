@@ -90,8 +90,9 @@ small one, step by step.
 
 ## Level editor
 
-Play-Kit comes with an editor for levels made of tiles. Paint them, run and jump through them,
-and load them in your game with `pk.load_level("level.json")`:
+Play-Kit comes with an editor for levels made of tiles. It starts with a set of tiles, so you can draw
+at once. It has layers behind and in front of the player, and Play lets you run and jump through the
+level. Your game loads it with `pk.load_level("level.json")`:
 
 ```
 python -m play_kit.editor level.json

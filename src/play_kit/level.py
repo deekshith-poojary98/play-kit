@@ -11,12 +11,17 @@ They are JSON, so that they can also be written by hand or by a program::
         "=": "brown",
         "P": null
       },
+      "names": {"P": "Player"},
       "solid": "#g",
       "platforms": "=",
-      "rows": ["  P ==  ", "########"]
+      "background": "skyblue",
+      "rows": ["  P ==  ", "########"],
+      "back": ["   g", ""],
+      "front": []
     }
 
-Pictures are found relative to the folder of the level.
+Pictures are found relative to the folder of the level. ``names``, ``background``, ``back``, and
+``front`` may be missing. Play-Kit 0.2.0 reads such files too, and ignores these four.
 """
 
 from __future__ import annotations
@@ -34,6 +39,8 @@ from .objects import _shown, _size
 from .tilemap import TileMap
 
 FORMAT = 1
+PARTS = ("back", "main", "front")
+"""The three layers of a level. Only the tiles of the main one can be solid."""
 Look = str | dict[str, Any] | None
 """What a tile looks like in a file: a color, a picture, a part of a picture, or nothing."""
 
@@ -49,15 +56,28 @@ class Level:
     smooth: bool = True
     rows: list[str] = field(default_factory=lambda: [" "])
     folder: Path = field(default_factory=Path)
+    names: dict[str, str] = field(default_factory=dict)
+    background: str | None = None
+    back: list[str] = field(default_factory=list)
+    front: list[str] = field(default_factory=list)
+
+    def lines(self, part: str) -> list[str]:
+        """The rows of a layer. All layers have the same size."""
+        parts = {"back": self.back, "main": self.rows, "front": self.front}
+        width = max(len(row) for rows in parts.values() for row in rows)
+        height = max(map(len, parts.values()))
+        rows = [row.ljust(width) for row in parts[part]]
+        return rows + [" " * width] * (height - len(rows))
 
     def look(self, key: str) -> Image | Color | None:
         return load_look(self.tiles[key], self.folder)
 
-    def build(self, **options: Any) -> TileMap:
+    def build(self, part: str = "main", **options: Any) -> TileMap:
         looks = {key: self.look(key) for key in self.tiles}
+        main = part == "main"
         return TileMap(
-            self.rows, looks, tile_size=self.tile_size, solid=self.solid,
-            platforms=self.platforms, smooth=self.smooth, **options,
+            self.lines(part), looks, tile_size=self.tile_size, solid=self.solid if main else (),
+            platforms=self.platforms if main else (), smooth=self.smooth, **options,
         )  # fmt: skip
 
 
@@ -71,16 +91,24 @@ def load_look(look: Look, folder: Path) -> Image | Color | None:
     return image.region(*look["region"]) if "region" in look else image
 
 
-def load_level(path: str | os.PathLike[str], *, layer: int = 0) -> TileMap:
+def load_level(path: str | os.PathLike[str], part: str = "main", *, layer: int = 0) -> TileMap:
     """Load a level that the level editor made, as a `TileMap`::
 
         level = app.add(pk.load_level("level.json"))
         player.position = level.find("P")[0]
 
+    ``part`` chooses one of the three layers of the editor: ``"back"``, ``"main"``, or
+    ``"front"``. The ones behind and in front are scenery, and never solid::
+
+        app.add(pk.load_level("level.json", "back", layer=-1))
+        app.add(pk.load_level("level.json", "front", layer=1))
+
     Make or change one with ``python -m play_kit.editor level.json``.
     """
+    if part not in PARTS:
+        raise ValueError(f'part must be "back", "main", or "front", got {_shown(part)}.')
     try:
-        return read_level(path).build(layer=layer)
+        return read_level(path).build(part, layer=layer)
     except ResourceError:
         raise
     except (PlayKitError, TypeError, ValueError) as exc:
@@ -120,11 +148,23 @@ def _parse(data: Any, folder: Path) -> Level:
         raise TypeError('"rows" must be a list of lines of text')
     if not any(rows):
         raise ValueError('"rows" are all empty')
+    scenery = {name: data.get(name, []) for name in ("back", "front")}
+    for name, lines in scenery.items():
+        if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+            raise TypeError(f'"{name}" must be a list of lines of text')
+    names, background = data.get("names", {}), data.get("background")
+    if not isinstance(names, dict) or not all(isinstance(n, str) for n in names.values()):
+        raise TypeError('"names" must say what every letter is called')
+    if background is not None:
+        if not isinstance(background, str):
+            raise TypeError(f'"background" must be a color, got {_shown(background)}')
+        Color.parse(background)
     groups = {name: data.get(name, "") for name in ("solid", "platforms")}
     for name, keys in groups.items():
         if not isinstance(keys, str):
             raise TypeError(f'"{name}" must be letters, got {_shown(keys)}')
-    unknown = (set("".join(rows)) | set("".join(groups.values()))) - set(tiles) - {" "}
+    used = "".join([*rows, *scenery["back"], *scenery["front"], *groups.values()])
+    unknown = set(used) - set(tiles) - {" "}
     if unknown:
         raise ValueError(f'{min(unknown)!r} is used, but not in "tiles"')
     size = _size("tile_size", data.get("tile_size", 32.0))
@@ -133,6 +173,8 @@ def _parse(data: Any, folder: Path) -> Level:
     return Level(
         size, dict(tiles), set(groups["solid"]), set(groups["platforms"]),
         data.get("smooth", True) is not False, rows, folder,
+        {key: name for key, name in names.items() if key in tiles}, background,
+        scenery["back"], scenery["front"],
     )  # fmt: skip
 
 
@@ -152,15 +194,22 @@ def _check_look(key: str, look: Any) -> None:
 def write_level(path: Path, level: Level) -> None:
     """Save a level. The old file stays as it was if that fails halfway."""
     size = int(level.tile_size) if level.tile_size == int(level.tile_size) else level.tile_size
-    data = {
+    data: dict[str, Any] = {
         "play_kit_level": FORMAT,
         "tile_size": size,
         "smooth": level.smooth,
         "tiles": level.tiles,
         "solid": "".join(sorted(level.solid)),
         "platforms": "".join(sorted(level.platforms)),
-        "rows": level.rows,
     }
+    if any(level.names.values()):
+        data["names"] = {key: name for key, name in level.names.items() if name}
+    if level.background is not None:
+        data["background"] = level.background
+    data["rows"] = level.lines("main")
+    for name in ("back", "front"):
+        if any(row.strip() for row in getattr(level, name)):
+            data[name] = level.lines(name)
     lines = [f"  {json.dumps(k)}: {_line(v)}" for k, v in data.items()]
     unfinished = path.with_name(path.name + ".part")
     try:

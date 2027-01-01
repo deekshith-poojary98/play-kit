@@ -271,7 +271,8 @@ attributes that can change at any time. Only the GPU renderer runs it. See
 | `place_at(x, y)`, `center_of(column, row)` | Convert between places and tiles |
 | `is_solid(column, row)`, `set_tile(key, look)`, `lines()` | Ask, change a look, and get the text back |
 
-`pk.load_level(path, *, layer=0)` loads a level of the [level editor](tile-maps.md#the-level-editor).
+`pk.load_level(path, part="main", *, layer=0)` loads a level of the
+[level editor](tile-maps.md#the-level-editor). `part` is `"back"`, `"main"`, or `"front"`.
 
 ## Physics
 
