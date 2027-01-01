@@ -34,6 +34,7 @@ from .rendering.resources import (
 if TYPE_CHECKING:
     from .animation import Animation, _Playing
     from .canvas import Canvas
+    from .effects import Effect
 
 MAX_BRIGHTNESS = 8.0
 _WHITE = Color(255, 255, 255)
@@ -185,6 +186,8 @@ class Image:
         finally:
             renderer.close()
         pixels = pygame.image.tobytes(surface, "RGBA")
+        if draw_list.has_glow():
+            pixels = _cover_light(pixels, self.size)
         self._data.replace(pixels, self._x, self._y, self._width, self._height)
 
     @property
@@ -304,6 +307,21 @@ class Image:
         )
 
 
+def _cover_light(pixels: bytes, size: tuple[int, int]) -> bytes:
+    """Give light its own coverage: a premultiplied color can't be more than its alpha.
+
+    Light is added without covering anything, so on a transparent image it would be lost.
+    """
+    from ._pygame import pygame
+
+    surface = pygame.image.frombytes(pixels, size, "RGBA")
+    for shift in range(3):  # reading the bytes from another one on makes a color the alpha
+        color = pygame.image.frombytes(pixels[shift:] + pixels[:shift], size, "ARGB")
+        color.fill((0, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        surface.blit(color, (0, 0), special_flags=pygame.BLEND_RGBA_MAX)
+    return bytes(pygame.image.tobytes(surface, "RGBA"))
+
+
 def _channels(color: Color) -> tuple[int, int, int, int]:
     return color.r, color.g, color.b, color.a
 
@@ -386,6 +404,7 @@ class Sprite(Visual):
 
     __slots__ = (
         "_brightness",
+        "_effect",
         "_flash",
         "_flash_color",
         "_flip_x",
@@ -419,10 +438,14 @@ class Sprite(Visual):
         visible: bool = True,
         layer: int = 0,
         glow: bool = False,
+        effect: Effect | None = None,
     ) -> None:
         super().__init__(
             x, y, rotation=rotation, opacity=opacity, visible=visible, layer=layer, glow=glow
         )
+        self._effect: Effect | None = None
+        if effect is not None:
+            self.effect = effect
         self._playing: _Playing | None = None
         self._image = _as_image(image)
         self._scale_x = 1.0
@@ -582,6 +605,18 @@ class Sprite(Visual):
         self._flash_color = Color.parse(value)
 
     @property
+    def effect(self) -> Effect | None:
+        """An `Effect` that changes how the image looks, or None. Tint, brightness, flash, and
+        opacity come after it."""
+        return self._effect
+
+    @effect.setter
+    def effect(self, value: Effect | None) -> None:
+        from .effects import as_effect
+
+        self._effect = as_effect(value)
+
+    @property
     def flip_x(self) -> bool:
         return self._flip_x
 
@@ -613,6 +648,8 @@ class Sprite(Visual):
         if self._playing is not None:
             self._image = self._playing.advance(draw_list.timeline)
         image = self._image
+        if self._effect is not None:
+            draw_list.set_effect(self._effect)
         draw_list.add_image(
             image._data,
             self._x,
@@ -628,6 +665,8 @@ class Sprite(Visual):
             self._flash,
             self._flash_color,
         )
+        if self._effect is not None:
+            draw_list.set_effect(None)
 
     def __repr__(self) -> str:
         return f"Sprite(x={self.x:g}, y={self.y:g}, width={self.width:g}, height={self.height:g})"

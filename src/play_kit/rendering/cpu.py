@@ -31,11 +31,12 @@ from __future__ import annotations
 
 import math
 import struct
+import warnings
 import weakref
 from collections.abc import Callable
 
 from .._pygame import pygame
-from ..errors import BackendError, LifecycleError
+from ..errors import BackendError, EffectsUnavailableWarning, LifecycleError
 from .backend import BackendKind
 from .drawlist import (
     BATCH_VERTICES,
@@ -110,10 +111,12 @@ class SoftwareBackend:
         self._masks: dict[tuple[float, ...], _Mask] = {}
         self._stamps: dict[tuple[object, ...], tuple[pygame.Surface, int, int]] = {}
         self._images: dict[int, pygame.Surface] = {}
+        self._opaque: set[int] = set()  # images without transparent pixels
         self._versions: dict[int, int] = {}  # which pixels each surface holds
         self._transformed: dict[tuple[object, ...], pygame.Surface] = {}
         self._polygon_masks: dict[tuple[object, ...], _Mask] = {}
         self._polygon_pixels = 0
+        self._warned = False  # about effects
         self._blend = pygame.BLEND_PREMULTIPLIED  # or added like light, for `GLOW`
         self._closed = False
         self._release_token, self._release_queue = register_renderer()
@@ -152,6 +155,13 @@ class SoftwareBackend:
             raise LifecycleError("This renderer has been closed and can't draw anymore.")
         if not self._release_queue.empty():
             self._release_images(drain(self._release_queue))
+        if (draw_list.effect is not None or draw_list.effects) and not self._warned:
+            self._warned = True
+            warnings.warn(
+                "The CPU renderer draws without effects. They need the GPU renderer.",
+                EffectsUnavailableWarning,
+                stacklevel=2,
+            )
         r, g, b, _ = draw_list.clear_color._unit
         if self._bars:
             self._target.fill((0, 0, 0))
@@ -236,6 +246,7 @@ class SoftwareBackend:
         released = set(image_ids)
         for image_id in released:
             self._images.pop(image_id, None)
+            self._opaque.discard(image_id)
             self._versions.pop(image_id, None)
         for key in [key for key in self._transformed if key[0] in released]:
             del self._transformed[key]
@@ -302,12 +313,17 @@ class SoftwareBackend:
                 surface = _brighten(surface, (red, green, blue), alpha, flash / 255.0, target)
             if clean:
                 surface.blit(_white(surface), (0, 0), special_flags=pygame.BLEND_RGB_MIN)
+            if image.id in self._opaque and alpha >= 1.0 and not rotation:
+                surface = surface.convert(self._target)  # copying is faster than blending
             if len(self._transformed) >= _TRANSFORM_CACHE:
                 self._transformed.clear()
             self._transformed[key] = surface
         w, h = surface.get_size()
         position = (math.floor(cx - w / 2 + 0.5), math.floor(cy - h / 2 + 0.5))
-        self._surface.blit(surface, position, special_flags=self._blend)
+        blend = self._blend
+        if blend == pygame.BLEND_PREMULTIPLIED and not surface.get_flags() & pygame.SRCALPHA:
+            blend = 0
+        self._surface.blit(surface, position, special_flags=blend)
 
     def _transform_image(
         self,
@@ -324,7 +340,11 @@ class SoftwareBackend:
         if source is None:
             # frombytes copies: the surface never aliases the image's pixels.
             source = pygame.image.frombytes(image.pixels, image.size, "RGBA")
+            # SDL blends about ten times faster when the channels have the order of the target.
+            source = _native(source)
             self._images[image.id] = source
+            if image.pixels[3::4].count(255) == image.width * image.height:
+                self._opaque.add(image.id)
             self._versions[image.id] = image.version
         area = pygame.Rect(crop[0], crop[1], crop[2] - crop[0], crop[3] - crop[1])
         area = area.clip(source.get_rect())

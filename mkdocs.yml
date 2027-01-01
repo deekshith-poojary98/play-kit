@@ -65,11 +65,18 @@ nav:
   - Home: index.md
   - Guide:
       - Getting started: getting-started.md
+      - "Tutorial: your first game": tutorial.md
+      - Scenes and time: scenes-and-time.md
       - Input and the window: input-and-window.md
       - Shapes, clipping, and overlaps: shapes.md
       - Images and sprites: images-and-sprites.md
       - Text: text.md
       - Camera, groups, and layers: camera-and-groups.md
+      - Animation, particles, and effects: animation-and-effects.md
+      - Tile maps and the level editor: tile-maps.md
+      - Physics: physics.md
+      - Buttons, text fields, and windows: interface.md
+      - Playing over a network: networking.md
       - Sound and music: sound.md
       - API reference: api.md
       - Troubleshooting: troubleshooting.md

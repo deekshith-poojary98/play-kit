@@ -47,9 +47,23 @@ The CPU renderer cannot confirm vsync. `app.display.vsync` is then `False`.
 
 ## A second window raises an error
 
-Play-Kit allows one window per process. A second `app.start()` raises
-`pk.LifecycleError`. Switch content with `app.scene` instead of opening another
-window.
+Only one application can run at a time. A second `app.start()` raises
+`pk.LifecycleError`. Switch content with `app.scene`, or open another window for
+the same application with [`app.open_window`](interface.md#more-windows), which
+needs Play-Kit 0.2.0.
+
+## An effect is not visible
+
+Effects need the GPU renderer. Look at `app.backend`. The CPU renderer, and every
+window from `app.open_window`, draws without effects and warns once.
+
+## Other computers can't join a game
+
+Look at the address that the host shows, and try it from a second program on the
+same computer first. If that works, the network is in the way: let the firewall of
+the host accept connections for Python, and check that both computers are in the same
+network. Guest networks often keep computers apart. See
+[Playing over a network](networking.md#over-the-internet).
 
 ## An image will not load
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from .events import Event, FocusLost, MouseDown, MouseUp
+from .hooks import Callback, adapt_callback
 from .input import Mouse, _Device, _resolve_button
 from .objects import Visual, _size
 
@@ -32,7 +34,7 @@ class ClickArea(Visual):
     that is not on screen, or not ``visible``, does not get the mouse and hides nothing.
     """
 
-    __slots__ = ("_height", "_hovered", "_presses", "_width")
+    __slots__ = ("_functions", "_height", "_hovered", "_presses", "_width")
 
     def __init__(
         self,
@@ -50,6 +52,19 @@ class ClickArea(Visual):
         self.height = height
         self._hovered = False
         self._presses = _Presses()
+        self._functions: list[Callable[[Any], object]] = []
+
+    def on_click(self, function: Callback) -> Callback:
+        """Run ``function()`` for every click with the left button.
+
+        It runs at once, before the ``@app.on_mouse_release`` functions.
+        """
+        self._functions.append(adapt_callback("@area.on_click", function, None))
+        return function
+
+    def _click(self) -> None:
+        for function in list(self._functions):
+            function(None)
 
     @property
     def width(self) -> float:
@@ -153,7 +168,9 @@ class _Pointer:
             if area._presses._idle:
                 del self._active[area]
 
-    def handle(self, event: Event, mouse: Mouse) -> None:
+    def handle(self, event: Event, mouse: Mouse) -> list[ClickArea]:
+        """Take in an event. Returns the areas that were clicked with the left button."""
+        clicked = []
         if isinstance(event, MouseDown):
             area = None if mouse.locked else self._at(event.x, event.y)
             if area is not None:
@@ -165,9 +182,26 @@ class _Pointer:
                 area = None if mouse.locked else self._at(event.x, event.y)
                 for held in holding:
                     held._presses._let_go(event.button, clicked=held is area)
+                    if held is area and event.button == "left":
+                        clicked.append(held)
         elif isinstance(event, FocusLost):
             for area in self._active:
                 area._presses._down.clear()
+        return clicked
+
+    def held(self, mouse: Mouse) -> list[tuple[ClickArea, float, float]]:
+        """The areas that are held with the left button, and where the pointer is in them."""
+        found = []
+        if any("left" in area._presses._down for area in self._active):
+            for a, b, tx, ty, area, _ in self._areas:
+                if area in self._active and "left" in area._presses._down:
+                    dx, dy, size = mouse.x - tx, mouse.y - ty, a * a + b * b
+                    found.append((area, (dx * a + dy * b) / size, (dy * a - dx * b) / size))
+        return found
+
+    def shown(self) -> list[ClickArea]:
+        """The areas on screen, in the order in which they were drawn."""
+        return list(dict.fromkeys(placed[4] for placed in reversed(self._areas)))
 
     def point(self, mouse: Mouse) -> None:
         """Work out which area the pointer is over."""

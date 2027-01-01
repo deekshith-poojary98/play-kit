@@ -60,6 +60,7 @@ class SDLGamepads:
         self._module: Any = None
         self._open: dict[int, Any] = {}
         self._others: dict[int, Any] = {}  # joysticks without a known layout
+        self._started = not pygame.joystick.get_init()
         with contextlib.suppress(Exception):
             pygame.joystick.init()
         try:
@@ -162,3 +163,7 @@ class SDLGamepads:
             with contextlib.suppress(Exception):
                 self._module.quit()
             self._module = None
+        if self._started:
+            # SDL announces the devices that are already plugged in only when it starts. So the
+            # next application would not find them if this was left on.
+            pygame.joystick.quit()

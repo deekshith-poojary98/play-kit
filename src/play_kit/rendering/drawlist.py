@@ -60,6 +60,9 @@ Any kind may have `GLOW` added to it: the color is then added to what is there, 
 
 `DrawList.clips` lists where the area that may be drawn on changes, in logical pixels.
 
+`DrawList.effects` lists where the `Effect` of sprites changes, and `DrawList.effect` is the
+one for the whole picture. Renderers that cannot run them draw the same records without.
+
 A frame with no image, polygon or clipping has empty `images`, `polygon_runs` and `clips`;
 renderers then draw every record in one go, exactly as before any of them existed.
 """
@@ -73,12 +76,14 @@ from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from fractions import Fraction
 from functools import lru_cache
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 from ..color import Color
 
 if TYPE_CHECKING:
     from ..click import ClickArea
+    from ..effects import Effect
     from ..timeline import Timeline
     from .resources import ImageData
 
@@ -156,10 +161,13 @@ class DrawList:
         "clickable",
         "clips",
         "count",
+        "effect",
+        "effects",
         "glow",
         "images",
         "pixel_scale",
         "polygon_runs",
+        "time",
         "timeline",
         "transform",
         "vertex_batches",
@@ -182,6 +190,12 @@ class DrawList:
         self.clips: list[tuple[int, ClipRect | None]] = []
         """``(first record, area)`` wherever the area that is drawn on changes. None: all."""
         self._clip: ClipRect | None = None
+        self.effects: list[tuple[int, Effect | None]] = []
+        """``(first record, effect)`` wherever the effect of the records changes."""
+        self.effect: Effect | None = None
+        """What the whole picture goes through at the end."""
+        self.time = 0.0
+        """Seconds, for effects."""
         self.vertex_batches = 0
         self._vertices = bytearray()
         self._batch_slots = _BATCH_SLOTS  # the first polygon starts a batch
@@ -234,6 +248,8 @@ class DrawList:
         self.clickable = True
         self.clips.clear()
         self._clip = None
+        self.effects.clear()
+        self.effect = None
         self._layers.clear()
         self._areas.clear()
 
@@ -303,6 +319,13 @@ class DrawList:
             self.clips.pop()  # nothing was drawn in it
         if area != (self.clips[-1][1] if self.clips else None):
             self.clips.append((self.count, area))
+
+    def set_effect(self, effect: Effect | None) -> None:
+        """Name the effect of the images that follow."""
+        if self.effects and self.effects[-1][0] == self.count:
+            self.effects.pop()
+        if effect is not (self.effects[-1][1] if self.effects else None):
+            self.effects.append((self.count, effect))
 
     @property
     def text_detail(self) -> int:
@@ -392,8 +415,8 @@ class DrawList:
         image_starts = [start for start, _ in self.images]
         images: list[tuple[int, ImageData]] = []
         runs: list[list[int]] = []
-        clip_starts = [start for start, _ in self.clips]
         clips: list[tuple[int, ClipRect | None]] = []
+        effects: list[tuple[int, Effect | None]] = []
         position = 0
         for _, start, end in ordered:
             size = end - start
@@ -407,12 +430,9 @@ class DrawList:
                 if not images or images[-1][1] is not image:
                     images.append((max(first, start) + shift, image))
             if self.clips:
-                at = bisect_right(clip_starts, start) - 1
-                areas = [(start, self.clips[at][1] if at >= 0 else None)]
-                areas += [entry for entry in self.clips[at + 1 :] if entry[0] < end]
-                for first, area in areas:
-                    if area != (clips[-1][1] if clips else None):
-                        clips.append((first + shift, area))
+                _move_entries(self.clips, clips, start, end, shift)
+            if self.effects:
+                _move_entries(self.effects, effects, start, end, shift)
             for first, last, batch in self.polygon_runs:
                 if first < end and last > start:
                     runs.append([max(first, start) + shift, min(last, end) + shift, batch])
@@ -421,6 +441,7 @@ class DrawList:
         self.images[:] = images
         self.polygon_runs[:] = runs
         self.clips[:] = clips
+        self.effects[:] = effects
 
     # Clickable areas ---------------------------------------------------------------
 
@@ -430,6 +451,9 @@ class DrawList:
         if (a or b) and self.clickable:
             layer = self._layers[-1][0] if self._layers else (0, 0.0)
             self._areas.append((layer, (a, b, tx, ty, area, self._clip)))
+
+    def has_glow(self) -> bool:
+        return any(kind >= GLOW for kind in self.data[4::SHAPE_STRIDE])
 
     def placed_areas(self) -> list[PlacedArea]:
         """Every clickable area of the frame, the one on top first."""
@@ -731,6 +755,21 @@ class DrawList:
             buffer[:offset] = self._buffer[:offset]
             self._buffer = buffer
         return self._buffer
+
+
+def _move_entries(
+    old: list[tuple[int, Any]], new: list[tuple[int, Any]], start: int, end: int, shift: int
+) -> None:
+    """Repeat what is in effect for some records, where `DrawList.arrange` moves them."""
+    at = bisect_right(old, start, key=itemgetter(0)) - 1
+    entries = [(start, old[at][1] if at >= 0 else None)]
+    for entry in old[at + 1 :]:
+        if entry[0] >= end:
+            break
+        entries.append(entry)
+    for first, value in entries:
+        if value != (new[-1][1] if new else None):
+            new.append((first + shift, value))
 
 
 def _combine(outer: Transform, inner: Transform) -> Transform:

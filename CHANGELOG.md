@@ -52,19 +52,47 @@
   scaled to fit. With `scaling=False` the canvas gets the size of the window instead, and
   `@app.on_resize` functions run. Also `app.minimize`, `app.maximize`, and `app.icon`.
 - `app.screenshot` and `image.save` write PNG, JPEG, and BMP files.
-- `play_kit.testing` can script the wheel, typed text, gamepads, and window sizes.
+- Scenes have hooks of their own, and `on_enter` and `on_leave`. `behind` shows one scene under
+  another, for a pause menu, and `app.fade_to` changes scenes through a color.
+- `after`, `every`, and `glide`, on the app and on scenes: run functions later, and change values
+  little by little.
+- `pk.Animation` and `sprite.play`, and `image.grid` to cut up a sheet of pictures.
+- `pk.Particles` for sparks, smoke, and snow.
+- `glow` on every object, and `with canvas.glow()`: colors that are added, like light.
+- `pk.Image.blank` and `with image.draw() as canvas` draw into an image.
+- `pk.Effect` runs GLSL for the whole picture or for a sprite, on the GPU renderer.
+- `pk.TileMap` draws levels made of tiles and moves objects through them.
+- A level editor, `python -m play_kit.editor level.json`, and `pk.load_level`.
+- `pk.Physics`: gravity, collisions, friction, bouncing, stacks, ropes, pins, and springs.
+- `pk.Host`, `pk.Connection`, and `pk.GameSearch`: messages between programs on several computers.
+- `pk.Button`, `pk.Checkbox`, `pk.Slider`, and `pk.TextField`, also for the keyboard, and
+  `@area.on_click` on clickable areas.
+- `wrap` on texts breaks long lines.
+- `app.open_window` opens more windows for the same application.
+- `app.mouse.pointer`, `app.clipboard`, `@app.on_file_drop`, and `@app.on_close`.
+- `app.touches` and the touch hooks, and `app.joysticks` for controllers with an unknown layout.
+- `play_kit.testing` can script the wheel, typed text, gamepads, joysticks, touches, dropped files,
+  closing, several windows, and window sizes.
+- A tutorial that builds a complete small game.
 - Examples `09_fixed_update_and_mouse_lock.py`, `10_picture_effects.py`,
   `11_camera_and_groups.py`, `12_sounds.py`, `13_buttons_and_clicks.py`,
-  `14_shapes_and_clipping.py`, `15_typing_and_events.py`, and
-  `16_gamepad_and_fullscreen.py`.
+  `14_shapes_and_clipping.py`, `15_typing_and_events.py`, `16_gamepad_and_fullscreen.py`,
+  `17_physics.py`, `18_network.py`, `19_scenes_and_time.py`, `20_tile_map.py`, `21_interface.py`,
+  `22_effects.py`, and `23_meteors.py`.
 
 ### Changed
 
 - The GPU renderer draws sprites with different images together. On an Apple M4, painting
   1,000 sprites that take turns between 8 images went from 3.4 ms to 0.8 ms.
+- The CPU renderer draws images several times faster. On the same computer, a frame with 300 moving
+  sprites in a window of 1600x1200 pixels went from 9.0 ms to 2.6 ms.
+- Only one application can run at a time, as before, but it can have several windows.
 
 ### Fixed
 
+- The CPU renderer could draw dark dots in very bright, partly transparent images.
+- The CPU renderer drew narrow images too wide when they were turned and reached far outside the
+  window.
 - On a high-density display, text could come out at the wrong size. Size 30 was drawn
   twice as large if size 60 had been measured before the window opened.
 

@@ -53,6 +53,17 @@ nothing for the list itself.
 that share an image can be drawn together. The shape layout above is unchanged.
 Objects never see any of this.
 
+**Glow.** Any kind plus 8 means that the color is added to the picture instead of covering it. With
+premultiplied colors that is the same blending with an opacity of 0, so the GPU needs no second
+blend mode and no extra draw call.
+
+**Scenes behind scenes.** Each scene of a stack is a *level*. Records are sorted by level first, and
+then by layer. The color of `fade_to` is a rectangle on a level above all.
+
+**Effects.** `DrawList.effects` lists where the `Effect` of image records changes, and
+`DrawList.effect` is the one for the whole picture. They hold GLSL and values, which the CPU renderer
+ignores.
+
 ## GPU renderer
 
 - One unit quad, instanced once per record. The per-instance attributes are the
@@ -73,6 +84,9 @@ Objects never see any of this.
   which measures the distance to the nearest edge, so its cost per pixel grows with the
   number of edges. Ellipses and arcs are polygons with enough corners to look round.
 - Clipping is OpenGL's scissor test, on whole physical pixels.
+- Every `Effect` of a sprite is a program of its own, and starts a draw call of its own. Programs with
+  the same code are shared. An effect for the whole picture first draws into a texture, and then that
+  texture through the effect.
 - The instance buffer grows by doubling and is reused across frames.
 - `GL_RENDERER` is recorded as the device. Strings naming software rasterizers
   (llvmpipe, softpipe, swrast, SwiftShader, lavapipe, "Software", GDI Generic,
@@ -90,6 +104,9 @@ Objects never see any of this.
   edges blend towards transparent correctly. The region is then composited with
   one `BLEND_PREMULTIPLIED` blit, the same equation the GPU uses.
 - The scratch surface is allocated once per renderer.
+- Images are converted once to the channel order of SDL's own surfaces, for which SDL has fast
+  blending. Images without transparent pixels are copied instead of blended.
+- Glow is one `BLEND_RGB_ADD` blit.
 
 **Thin and tiny shapes** (circles under 2 px radius, rectangles under 1 px in either
 half-size, outlines under 1 px) are not drawn with SDL's routines. They use the GPU

@@ -38,8 +38,16 @@ class _MissingResourceError(ResourceError, FileNotFoundError):
     """A resource file does not exist. Catchable as ResourceError and as FileNotFoundError."""
 
 
+class EffectError(PlayKitError, ValueError):
+    """The program of an effect has a mistake."""
+
+
 class BackendFallbackWarning(UserWarning):
     """Play-Kit could not use the GPU renderer and switched to the CPU renderer."""
+
+
+class EffectsUnavailableWarning(UserWarning):
+    """The CPU renderer draws without effects."""
 
 
 class SoundUnavailableWarning(UserWarning):

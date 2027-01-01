@@ -68,13 +68,24 @@ on Linux (the `minimum-deps` job).
 | Behavior | How it is tested |
 |---|---|
 | Opening, closing and reopening windows; cleanup after errors and after the window's close button | `tests/window/test_real_window.py` |
-| A second window in one process raises `LifecycleError` | same |
+| A second application in one process raises `LifecycleError` | same |
+| Several windows of one application, on both renderers, each with its own events | same, and `tests/test_platform_windows.py` |
 | Input events reach the frame loop (keyboard, mouse, close) | same, by posting events to SDL's queue |
 | Vsync on the GPU renderer: confirmed by the driver and the frame interval equals the refresh interval | same, in a child process with a timeout |
 | A lower `fps` cap is kept with vsync on | same |
 | The CPU renderer never claims vsync | same |
 | 2x HiDPI: logical and physical size, sharp edges, input in logical pixels | `tests/test_hidpi.py` (renderer parity at 1x, 1.5x, 2x, 3x) and the window tests |
 | The CPU and GPU renderers draw the same picture | `tests/test_rendering_parity.py`, `tests/test_thin_shapes.py` |
+
+**Only tested with events that a program made up,** never with the real thing: gamepads, joysticks,
+rumble, touch screens, files dropped on the window, and input methods for other languages. The
+clipboard is only tested with SDL's dummy display.
+
+**Networking** is tested with several programs on one computer, including lost, late, and broken
+messages. It has not been tested between computers, or over the internet.
+
+**Several windows** have only been opened on macOS. Switching back to the GPU window after drawing
+another one depends on the system, and is untested on Windows and Linux.
 
 **Not covered by any test:** whether the operating system delivers *physical* key
 presses and mouse movement to the window. The tests post events into SDL's

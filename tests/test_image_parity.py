@@ -227,3 +227,34 @@ def test_a_narrow_image_that_reaches_far_outside_keeps_its_width(
     wanted = run_headless(exact, frames=1, backend=backend).pixels
     covered, right = (sum(p > 127 for p in data[::4]) for data in (pixels, wanted))
     assert covered == pytest.approx(right, rel=0.06)
+
+
+def test_bright_transparent_images_never_wrap_around_to_black() -> None:
+    """Rounding can make a color one more than its opacity allows."""
+    image = pk.Image.from_bytes(
+        bytes(255 if i % 4 < 3 else 7 * i % 256 for i in range(16 * 16 * 4)), 16, 16
+    )
+    for background in ("white", "#f9f2ff"):
+        app = pk.create_app(160, 160, background=background)
+        for i in range(100):
+            app.add(
+                pk.Sprite(image, 8 + 16 * (i % 10), 8 + 16 * (i // 10), opacity=(i + 1) / 100,
+                          flash=0.8, brightness=1 + i % 3, smooth=i % 2 == 0)
+            )  # fmt: skip
+        assert min(run_headless(app, frames=1, backend="cpu").pixels) >= 0xF0
+
+
+def test_opaque_images_are_copied_and_still_right(backend: pk.BackendPreference) -> None:
+    image = pk.Image.blank(8, 8, "#336699")
+    app = pk.create_app(100, 100, background="white")
+    app.add(pk.Sprite(image, 20, 20))
+    app.add(pk.Sprite(image, 50, 20, opacity=0.5))
+    app.add(pk.Sprite(image, 80, 20, glow=True))
+    app.add(pk.Sprite(image, 20, 60, rotation=45, scale=2))
+    result = run_headless(app, frames=1, backend=backend)
+    colors = [result.pixel(x, y) for x, y in ((20, 20), (50, 20), (80, 20), (20, 60), (10, 50))]
+    expected = [(51, 102, 153), (153, 178, 204), (255, 255, 255), (51, 102, 153), (255, 255, 255)]
+    for color, wanted in zip(colors, expected, strict=True):
+        assert all(
+            abs(a - b) <= 1 for a, b in zip((color.r, color.g, color.b), wanted, strict=True)
+        )

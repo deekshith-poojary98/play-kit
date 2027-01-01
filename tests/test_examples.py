@@ -33,6 +33,7 @@ def test_examples_exist() -> None:
     assert len(EXAMPLES) >= 3
 
 
+@pytest.mark.filterwarnings("ignore::play_kit.EffectsUnavailableWarning")
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.name)
 def test_example_runs(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run_example(path, monkeypatch)

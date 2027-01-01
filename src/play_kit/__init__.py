@@ -18,10 +18,13 @@ from .canvas import Canvas
 from .click import ClickArea
 from .color import Color, ColorLike
 from .display import DisplayInfo
+from .effects import Effect
 from .errors import (
     BackendError,
     BackendFallbackWarning,
     ColorError,
+    EffectError,
+    EffectsUnavailableWarning,
     InputError,
     LifecycleError,
     NetworkError,
@@ -33,7 +36,9 @@ from .gamepad import Gamepad
 from .group import Group
 from .images import Image, Sprite, load_image
 from .input import GamepadEvent, Keyboard, Mouse, MouseEvent, Pointer, Touch
+from .interface import Button, Checkbox, Slider, TextField
 from .joystick import Joystick, JoystickEvent
+from .level import load_level
 from .network import Connection, FoundGame, GameSearch, Host
 from .objects import Circle, Line, Rectangle, Shape, Visual
 from .overlap import find_overlaps
@@ -60,8 +65,10 @@ __all__ = [
     "BackendInfo",
     "Blocked",
     "Body",
+    "Button",
     "Camera",
     "Canvas",
+    "Checkbox",
     "Circle",
     "ClickArea",
     "Color",
@@ -70,6 +77,9 @@ __all__ = [
     "Connection",
     "Curve",
     "DisplayInfo",
+    "Effect",
+    "EffectError",
+    "EffectsUnavailableWarning",
     "Ellipse",
     "Font",
     "FoundGame",
@@ -104,10 +114,12 @@ __all__ = [
     "Scene",
     "Shape",
     "SideWindow",
+    "Slider",
     "Sound",
     "SoundUnavailableWarning",
     "Sprite",
     "Text",
+    "TextField",
     "TileMap",
     "Timer",
     "Touch",
@@ -117,5 +129,6 @@ __all__ = [
     "find_overlaps",
     "load_font",
     "load_image",
+    "load_level",
     "load_sound",
 ]

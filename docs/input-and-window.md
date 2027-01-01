@@ -1,8 +1,9 @@
 # Input and the window
 
 [Getting started](getting-started.md) explains keys, the mouse, and buttons on screen. This page
-covers the rest: the wheel, typed text, events, gamepads, fullscreen, and screenshots. It needs
-Play-Kit 0.2.0.
+covers the rest: the wheel, typed text, events, gamepads, touch, files, the clipboard, fullscreen,
+and screenshots. It needs Play-Kit 0.2.0. For text fields that are ready to use, see
+[Buttons, text fields, and windows](interface.md).
 
 ## The mouse wheel
 
@@ -93,6 +94,8 @@ app.start()
 | `on_mouse_move` | An event with `x`, `y`, `dx`, and `dy`. It can come many times in one frame |
 | `on_mouse_wheel` | An event with `wheel` and `wheel_x` |
 | `on_gamepad_press`, `on_gamepad_release` | An event with `gamepad` and `button` |
+| `on_joystick_press`, `on_joystick_release` | An event with `joystick` and `button`, a number |
+| `on_touch_press`, `on_touch_move`, `on_touch_release` | A touch with `finger`, `x`, `y`, `dx`, and `dy` |
 
 They run before the update functions of the frame. Every press gets a release: when the window
 loses the focus, whatever is held is let go.
@@ -126,8 +129,97 @@ The buttons are `"a"`, `"b"`, `"x"`, `"y"`, the direction pad `"up"`, `"down"`, 
 numbers from 0 to 1: `app.gamepad.left_trigger`.
 
 For several players, `app.gamepads` has all connected gamepads. They can be connected and
-unplugged while the game runs. Gamepads whose layout the system library does not know are left
-out.
+unplugged while the game runs.
+
+### Wheels, flight sticks, and unknown gamepads
+
+Controllers whose layout the system library does not know are in `app.joysticks`. Their buttons and
+axes only have numbers, counted from 0, and every device orders them in its own way. So let the
+player choose: wait for `on_joystick_press`, and remember `event.button`.
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, "Joystick")
+car = app.add(pk.Rectangle(400, 500, 40, 70, fill="red"))
+
+
+@app.on_update
+def update(frame):
+    for stick in app.joysticks:
+        if stick.axes:
+            car.x += stick.axes[0] * 300 * frame.dt
+
+
+app.start()
+```
+
+## Touch screens
+
+The first finger also moves and presses the mouse, so a program that only knows the mouse works on a
+touch screen. For several fingers, use `app.touches`, the fingers that are down now, and the touch
+hooks:
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, "Fingers")
+
+
+@app.on_draw
+def draw(canvas):
+    for touch in app.touches:
+        canvas.circle(touch.x, touch.y, 50, fill="gold")
+
+
+app.start()
+```
+
+## The pointer
+
+`app.mouse.pointer = "hand"` changes its shape. The names are `"arrow"`, `"hand"`, `"text"`,
+`"cross"`, `"wait"`, `"move"`, `"no"`, `"resize_across"`, and `"resize_down"`. An image makes a pointer
+of your own, and `pk.Pointer(image, x, y)` says which of its pixels is the tip.
+
+## The clipboard, files, and closing
+
+```python
+import play_kit as pk
+
+app = pk.create_app(800, 600, "Notes")
+note = app.add(pk.Text("Drop a picture here", 400, 300, size=30, wrap=700))
+saved = True
+
+
+@app.on_file_drop
+def drop(path):
+    global saved
+    if path.suffix in (".png", ".jpg"):
+        app.add(pk.Sprite(path, 400, 300))
+        saved = False
+
+
+@app.on_key_press
+def key(name):
+    if name == "c" and app.keyboard.is_down("ctrl", "meta"):
+        app.clipboard = note.text
+
+
+@app.on_close
+def closing():
+    if not saved:
+        note.text = "Press Escape to leave without saving"
+        return False
+
+
+app.start()
+```
+
+- `app.clipboard` is the text that was copied last, in any program. Assign a string to copy it.
+- `on_file_drop` runs for every file or folder that is dragged onto the window, with its
+  `pathlib.Path`.
+- `on_close` runs when the player closes the window. If it returns `False`, the window stays open.
+  `app.stop()` ends the program without asking.
 
 ## Fullscreen and resizing
 

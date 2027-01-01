@@ -28,6 +28,15 @@ structure *and* by tests, so it can't erode silently.
    objects.py     Visual / Shape / Circle / Rectangle: the object model
    group.py       Group: objects that move as one
    camera.py      Camera: which part of the world is on screen
+   timeline.py    Timer, Glide, and the clock of an application or a scene
+   hooks.py       The @on_... decorators of applications, windows, and scenes
+   animation.py, particles.py, tilemap.py, interface.py    objects made of simpler ones
+   effects.py     Effect: GLSL and its values (only the GPU renderer compiles it)
+   physics.py     Physics, Body, Joint: moves objects, draws nothing
+   overlap.py     Which shapes touch, and the search tree for many of them
+   network.py     Host, Connection, GameSearch: sockets, and no threads in user code
+   side_window.py One more window of an application
+   level.py       Level files; editor.py is a program that writes them
    sound.py       Sound, Playback, Music, and the mixer that owns the voices
    canvas.py      Canvas: immediate drawing (builds the same objects)
    input.py       Keyboard / Mouse state, key-name vocabulary
@@ -69,7 +78,8 @@ app.start()
        keyboard/mouse begin frame → clear "pressed/released this frame"
        window.poll_events()       → Play-Kit events → input state
        clickable areas            → who is hovered or pressed, by the last picture
-       on_update(frame)           ← user changes the world
+       timers and glides          → of the app, then of the scene on screen
+       on_update(frame)           ← user changes the world: the app, then the scene
        draw_list.reset(background)
        camera follows and shakes  → how records are placed on screen
        scene._emit(draw_list)     ← persistent objects, by layer
@@ -77,6 +87,7 @@ app.start()
        draw_list.arrange()        ← only if canvas.layer put drawings lower
        renderer.render(draw_list)
        window.present()
+       side windows               → the same steps for each, without waiting
   └─ on_stop hooks                (normal stop, window close, or Ctrl+C)
   └─ finally: release input, close renderer, close window   (always)
 ```
@@ -152,7 +163,7 @@ back. `app.backend` reports kind, implementation, device string, hardware
 acceleration, and the reason for the choice. `PLAY_KIT_BACKEND=cpu|gpu`
 overrides `"auto"` without code changes.
 
-### ADR-006: One window per process, behind a process-wide guard (Phase 2.6)
+### ADR-006: One application per process, behind a process-wide guard (Phase 2.6, changed for 0.2.0)
 
 SDL's video system is process-wide, and two windows would also share one
 OpenGL context path. 0.x enforces one window: `platform.sdl.ensure_available()`
@@ -162,6 +173,13 @@ runs before any window or renderer is created, so a second start raises
 `pixel_scale`, `vsync`, `refresh_rate`) contains nothing that assumes a single
 window, and the guard is the only global, so multi-window support later means
 replacing that guard, not redesigning the layers.
+
+*Changed for 0.2.0:* one application can have several windows, and there is still only one
+application. `app.open_window()` returns a `SideWindow`, which is an `Application` without a loop:
+the main one calls it once a frame. The main window collects the events of SDL and hands each to the
+window that it belongs to. Side windows always use the CPU renderer, because sharing one OpenGL
+context, or switching between several, differs between systems. After a side window was drawn, the
+context of the main window is made current again.
 
 ### ADR-007: `pygame.Window` plus the already-loaded SDL library for vsync and display queries (Phase 2.6)
 

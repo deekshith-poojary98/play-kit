@@ -48,6 +48,13 @@ docs = ["mkdocs>=1.6", "mkdocs-material>=9.5"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/play_kit"]
 
+# Only what is listed here goes into the source package. Local files never do.
+[tool.hatch.build.targets.sdist]
+only-include = [
+    ".github", "benchmarks", "docs", "examples", "scripts", "src", "tests",
+    "CHANGELOG.md", "LICENSE", "README.md", "mkdocs.yml", "pyproject.toml",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

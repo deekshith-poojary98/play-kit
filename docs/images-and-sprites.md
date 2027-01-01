@@ -1,6 +1,7 @@
 # Images and sprites
 
-Brightness, flashes, anchors, and `image.update` need Play-Kit 0.2.0.
+Brightness, flashes, anchors, and `image.update` need Play-Kit 0.2.0. Animated sprites, glow, and
+drawing into an image are explained in [Animation, particles, and effects](animation-and-effects.md).
 
 An `Image` is decoded pixels. A `Sprite` is an image, or a rectangular region of
 one, that you can place, scale, rotate, flip, and tint. Images are not drawn by

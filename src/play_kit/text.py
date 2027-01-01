@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import math
 import os
+import re
 from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -414,6 +415,45 @@ def _validate_text(value: object, font: Font) -> str:
     return value
 
 
+def _wrap(value: object) -> float | None:
+    if value is None:
+        return None
+    number = _size("wrap", value)
+    if number <= 0:
+        raise ValueError(f"wrap must be more than 0, or None, got {value!r}.")
+    return number
+
+
+def _break(row: str, limit: float, face: _Face) -> list[str]:
+    """Break one line where words end, so that each part is at most ``limit`` wide.
+
+    The spaces at a break disappear. A word that is too long for a line breaks inside.
+    """
+    lines, line, width = [], "", 0.0
+    for piece in re.findall(r" +|[^ ]+", row):
+        size = sum(face.glyphs.glyph(character).advance for character in piece)
+        if width + size <= limit + 1e-6:
+            line, width = line + piece, width + size
+            continue
+        if piece[0] == " ":
+            if line:
+                lines.append(line)
+            line, width = "", 0.0
+            continue
+        if line.strip(" "):
+            lines.append(line.rstrip(" "))
+        line, width = "", 0.0
+        for character in piece:
+            advance = face.glyphs.glyph(character).advance
+            if line and width + advance > limit + 1e-6:
+                lines.append(line)
+                line, width = "", 0.0
+            line, width = line + character, width + advance
+    if line or not lines:
+        lines.append(line)
+    return lines
+
+
 def _align(value: object) -> str:
     if value not in _ALIGNMENTS:
         raise ValueError(f'align must be "left", "center" or "right", got {value!r}.')
@@ -435,6 +475,7 @@ class Text(Visual):
         "_size",
         "_text",
         "_width",
+        "_wrap",
     )
 
     def __init__(
@@ -447,6 +488,7 @@ class Text(Visual):
         font: Font | str | os.PathLike[str] | None = None,
         color: ColorLike = "white",
         align: str = "center",
+        wrap: float | None = None,
         rotation: float = 0.0,
         opacity: float = 1.0,
         visible: bool = True,
@@ -461,6 +503,7 @@ class Text(Visual):
         self._size = _positive_size(size)
         self._color = Color.parse(color)
         self._align = _align(align)
+        self._wrap = _wrap(wrap)
         self._pixel_scale = 1.0
         self._face: _Face | None = None
         self._layout: tuple[_Placement, ...] = ()
@@ -516,6 +559,16 @@ class Text(Visual):
         self._layout_key = None
 
     @property
+    def wrap(self) -> float | None:
+        """The width at which lines break, between words. None breaks only at ``"\\n"``."""
+        return self._wrap
+
+    @wrap.setter
+    def wrap(self, value: float | None) -> None:
+        self._wrap = _wrap(value)
+        self._layout_key = None
+
+    @property
     def width(self) -> float:
         self._ensure_layout(self._pixel_scale)
         return self._width
@@ -560,12 +613,16 @@ class Text(Visual):
             )
 
     def _ensure_layout(self, pixel_scale: float) -> None:
-        key = (self._text, self._size, self._align, pixel_scale)
+        key = (self._text, self._size, self._align, self._wrap, pixel_scale)
         if key == self._layout_key:
             return
         face = self._font._face(self._size, pixel_scale)
         unit = face.unit
-        lines = [[face.glyphs.glyph(character) for character in s] for s in self._text.split("\n")]
+        rows = self._text.split("\n")
+        if self._wrap is not None:
+            limit = self._wrap / unit
+            rows = [line for row in rows for line in _break(row, limit, face)]
+        lines = [[face.glyphs.glyph(character) for character in row] for row in rows]
         widths = [sum(glyph.advance for glyph in line) for line in lines]
         width = max(widths)
         placements: list[_Placement] = []

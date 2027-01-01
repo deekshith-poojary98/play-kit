@@ -19,18 +19,24 @@ their vertices are uploaded once per frame and each batch of 2,048 is bound as a
 from __future__ import annotations
 
 import contextlib
+import re
 import sys
 import weakref
 from array import array
-from typing import Any
+from bisect import bisect_right
+from operator import itemgetter
+from typing import TYPE_CHECKING, Any
 
 import moderngl
 
-from ..errors import BackendError, LifecycleError
+from ..errors import BackendError, EffectError, LifecycleError
 from .backend import BackendKind
 from .drawlist import BATCH_VERTICES, SHAPE_BYTES, UNIFORM_BLOCK_BYTES, ClipRect, DrawList
 from .layout import Layout
 from .resources import MAX_IMAGE_SIZE, ImageData, drain, register_renderer, unregister_renderer
+
+if TYPE_CHECKING:
+    from ..effects import Effect
 
 RUN_IMAGES = 16
 """How many images one draw call can read: OpenGL 3.3's guaranteed minimum."""
@@ -308,6 +314,93 @@ void main() {{
 }}
 """
 
+# An `Effect` of a sprite. Its result replaces the image's color; all else is as above.
+_IMAGE_EFFECT_SHADER = """
+#version 330 core
+in vec2 v_local;
+flat in vec2 v_half;
+flat in vec3 v_kind_outline;
+flat in float v_solid;
+flat in vec4 v_fill;
+flat in vec4 v_outline;
+
+uniform float u_scale;
+uniform float time;
+uniform sampler2D u_texture;
+out vec4 u_color;
+vec2 size;
+
+vec4 picture(vec2 at) {
+    if (at.x < 0.0 || at.y < 0.0 || at.x > size.x || at.y > size.y) return vec4(0.0);
+    vec2 texel = mix(v_outline.xy, v_outline.zw, at / size);
+    vec2 lo = min(v_outline.xy, v_outline.zw);
+    vec2 hi = max(v_outline.xy, v_outline.zw);
+    if ((int(v_kind_outline.y + 0.5) & 1) == 1) {
+        vec2 mid = 0.5 * (lo + hi);
+        texel = clamp(texel, min(lo + 0.5, mid), max(hi - 0.5, mid));
+    } else {
+        vec2 first = floor(lo);
+        texel = clamp(floor(texel), first, max(ceil(hi) - 1.0, first)) + 0.5;
+    }
+    vec4 color = textureLod(u_texture, texel / vec2(textureSize(u_texture, 0)), 0.0);
+    return color.a > 0.0 ? vec4(color.rgb / color.a, color.a) : color;
+}
+
+VALUES
+#line 1
+CODE
+
+void main() {
+    size = abs(v_outline.zw - v_outline.xy);
+    vec2 half_size = abs(v_local) - v_half;
+    float d = length(max(half_size, 0.0)) + min(max(half_size.x, half_size.y), 0.0);
+    float coverage = clamp(0.5 - d * u_scale, 0.0, 1.0);
+    vec2 place = clamp(v_local / (2.0 * v_half) + 0.5, 0.0, 1.0) * size;
+    vec4 color = clamp(effect(place), 0.0, 1.0);
+    color.rgb = min(color.rgb * v_fill.rgb, 1.0);
+    int packed = int(v_kind_outline.z);
+    vec3 flash = vec3(packed >> 16, (packed >> 8) & 255, packed & 255) / 255.0;
+    color.rgb = mix(color.rgb, flash, float(int(v_kind_outline.y + 0.5) >> 1) / 255.0);
+    u_color = vec4(color.rgb * color.a, color.a) * v_fill.a * coverage;
+    u_color.a *= v_solid;
+}
+"""
+
+# An `Effect` of the whole picture, which was drawn into a texture first.
+_PICTURE_EFFECT_VERTEX_SHADER = """
+#version 330 core
+in vec2 in_corner;
+out vec2 v_place;  // from 0 to 1, from the top left corner
+
+void main() {
+    v_place = vec2(in_corner.x + 1.0, 1.0 - in_corner.y) * 0.5;
+    gl_Position = vec4(in_corner, 0.0, 1.0);
+}
+"""
+_PICTURE_EFFECT_SHADER = """
+#version 330 core
+in vec2 v_place;
+uniform vec2 size;
+uniform float time;
+uniform sampler2D u_texture;
+out vec4 u_color;
+
+vec4 picture(vec2 at) {
+    return vec4(textureLod(u_texture, vec2(at.x / size.x, 1.0 - at.y / size.y), 0.0).rgb, 1.0);
+}
+
+VALUES
+#line 1
+CODE
+
+void main() {
+    vec4 color = clamp(effect(v_place * size), 0.0, 1.0);
+    u_color = vec4(color.rgb * color.a, 1.0);  // black behind what is not opaque
+}
+"""
+_EFFECT_SLOT = RUN_IMAGES
+"""The texture unit for effects. Shaders can use 16 each, but there are 48 to put them in."""
+
 _SLOT_BYTES = [bytes([slot]) for slot in range(RUN_IMAGES)]
 _INSTANCE_ATTRIBUTES = ("in_geom", "in_params", "in_fill", "in_outline")
 
@@ -390,6 +483,11 @@ class OpenGLBackend:
         self._run_vaos: dict[str, Any] = {}
         self._locations: dict[str, tuple[int, ...]] = {}
         self._vertices: Any = None
+        self._effects: dict[str, Any] = {}  # programs, by their code
+        self._effect_vaos: dict[str, Any] = {}
+        self._canvas: Any = None  # where the picture goes before the effect for all of it
+        self._surface: Any = None  # what is drawn on now, and where
+        self._surface_area = (0, 0, 0, 0)
         self._textures: dict[int, Any] = {}
         self._versions: dict[int, int] = {}  # which pixels each texture holds
         self._release_token, self._release_queue = register_renderer()
@@ -485,12 +583,15 @@ class OpenGLBackend:
         try:
             if not self._release_queue.empty():
                 self._release_textures(drain(self._release_queue))
-            self._target.use()
+            picture = self._picture()
+            self._surface, self._surface_area = self._target, picture
+            if draw_list.effect is not None:
+                self._surface, self._surface_area = self._off_target(picture[2:])
+            self._surface.use()
             r, g, b, _ = draw_list.clear_color._unit
-            if self._layout is None:
-                self._target.clear(r, g, b, 1.0)
+            if self._layout is None or draw_list.effect is not None:
+                self._surface.clear(r, g, b, 1.0)
             else:
-                picture = self._picture()
                 self._target.viewport = picture
                 if not self._layout.full:
                     self._target.clear(0.0, 0.0, 0.0, 1.0)
@@ -503,6 +604,8 @@ class OpenGLBackend:
                     self._render_runs(draw_list)
                 else:
                     self._vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=count)
+            if draw_list.effect is not None:
+                self._show_through(draw_list.effect, draw_list.time)
         except moderngl.Error as exc:
             raise BackendError(f"The GPU renderer failed while drawing: {exc}") from exc
 
@@ -536,6 +639,9 @@ class OpenGLBackend:
         self._closed = True
         unregister_renderer(self._release_token)
         resources = [
+            *self._effect_vaos.values(),
+            *self._effects.values(),
+            *((self._canvas, *self._canvas.color_attachments) if self._canvas else ()),
             *self._textures.values(),
             *self._run_vaos.values(),
             self._vao,
@@ -551,6 +657,9 @@ class OpenGLBackend:
         ]
         self._textures.clear()
         self._run_vaos.clear()
+        self._effect_vaos.clear()
+        self._effects.clear()
+        self._canvas = None
         if self._owns_context:
             resources += [self._target, self._ctx]
         for resource in resources:
@@ -566,9 +675,10 @@ class OpenGLBackend:
             self._vao.release()
             self._instances.release()
             self._slots.release()
-        for vao in self._run_vaos.values():
+        for vao in (*self._run_vaos.values(), *self._effect_vaos.values()):
             vao.release()
         self._run_vaos.clear()
+        self._effect_vaos.clear()
         self._instances = self._ctx.buffer(reserve=capacity * SHAPE_BYTES, dynamic=True)
         self._slots = self._ctx.buffer(reserve=capacity, dynamic=True)
         self._vao = self._vertex_array(self._program)
@@ -593,6 +703,7 @@ class OpenGLBackend:
             self._upload_vertices(draw_list)
         clips = draw_list.clips
         next_clip = 0
+        effects, next_effect, effect = draw_list.effects, 0, None
 
         def reach(position: int, stop: int) -> int:
             """Apply the clipping of a record, and return where the next one differs."""
@@ -617,7 +728,15 @@ class OpenGLBackend:
                     if wanted != current:
                         current = wanted
                         quads = self._use_images(groups[current][1])
-                self._draw_run(quads, position, stop)
+                while next_effect < len(effects) and effects[next_effect][0] <= position:
+                    effect = effects[next_effect][1]
+                    next_effect += 1
+                if next_effect < len(effects):
+                    stop = min(stop, effects[next_effect][0])
+                if effect is None:
+                    self._draw_run(quads, position, stop)
+                else:
+                    stop = self._draw_with(effect, draw_list, position, stop)
                 position = stop
             if batch >= 0:
                 self._vertices.bind_to_uniform_block(
@@ -632,14 +751,14 @@ class OpenGLBackend:
 
     def _set_clip(self, area: ClipRect | None) -> None:
         if area is None:
-            self._target.scissor = None
+            self._surface.scissor = None
             return
-        left, bottom, width, height = self._picture()
+        left, bottom, width, height = self._surface_area
         layout = self._layout or Layout(
             (width, height), self._size, 1.0, self._scale, 0, 0, width, height
         )
         x, y, w, h = layout.physical(area)
-        self._target.scissor = (left + x, bottom + height - y - h, w, h)
+        self._surface.scissor = (left + x, bottom + height - y - h, w, h)
 
     def _group_images(self, draw_list: DrawList) -> list[tuple[int, list[ImageData]]]:
         """``(first record, images)`` for each stretch of records that needs at most
@@ -707,6 +826,83 @@ class OpenGLBackend:
             )  # fmt: skip
         vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=end - first)
 
+    # Effects ---------------------------------------------------------------------------
+
+    def _draw_with(self, effect: Effect, draw_list: DrawList, first: int, end: int) -> int:
+        """Draw the images from ``first`` on that share an image. Returns where they end."""
+        images = draw_list.images
+        at = bisect_right(images, first, key=itemgetter(0))
+        if at < len(images):
+            end = min(end, images[at][0])
+        program = self._effect_program(effect, _VERTEX_SHADER, _IMAGE_EFFECT_SHADER)
+        _set(program, u_target_size=self._program["u_target_size"].value, u_scale=self._scale)
+        _set(program, u_texture=_EFFECT_SLOT, time=draw_list.time, **dict(effect._uniforms()))
+        self._texture(images[at - 1][1]).use(_EFFECT_SLOT)
+        key = f"image {effect._declarations()} {effect.code}"
+        vao = self._effect_vaos.get(key)
+        # The compiler drops what an effect does not use.
+        used = [name for name in _INSTANCE_ATTRIBUTES if name in program]
+        if vao is None:
+            layout = " ".join("4f" if name in used else "16x" for name in _INSTANCE_ATTRIBUTES)
+            vao = self._effect_vaos[key] = self._ctx.vertex_array(
+                program,
+                [(self._quad, "2f", "in_corner"), (self._instances, layout + "/i", *used)],
+            )
+        for k, name in enumerate(_INSTANCE_ATTRIBUTES):
+            if name in used:
+                vao.bind(
+                    program[name].location, "f", self._instances, "4f",
+                    offset=first * SHAPE_BYTES + 16 * k, stride=SHAPE_BYTES, divisor=1,
+                )  # fmt: skip
+        vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=end - first)
+        return end
+
+    def _off_target(self, size: tuple[int, int]) -> tuple[Any, tuple[int, int, int, int]]:
+        """A picture of this size that an effect can read."""
+        if self._canvas is None or self._canvas.size != size:
+            if self._canvas is not None:
+                for resource in (self._canvas, *self._canvas.color_attachments):
+                    resource.release()
+                self._canvas = None
+            texture = self._ctx.texture(size, 4)
+            texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            texture.repeat_x = texture.repeat_y = False
+            self._canvas = self._ctx.framebuffer([texture])
+        return self._canvas, (0, 0, *size)
+
+    def _show_through(self, effect: Effect, time: float) -> None:
+        """Draw the picture on the target, through an effect."""
+        program = self._effect_program(
+            effect, _PICTURE_EFFECT_VERTEX_SHADER, _PICTURE_EFFECT_SHADER
+        )
+        size = self._program["u_target_size"].value
+        _set(program, size=size, u_texture=_EFFECT_SLOT, time=time, **dict(effect._uniforms()))
+        key = f"picture {effect._declarations()} {effect.code}"
+        if key not in self._effect_vaos:
+            self._effect_vaos[key] = self._ctx.vertex_array(
+                program, [(self._quad, "2f", "in_corner")]
+            )
+        self._target.use()
+        if self._layout is not None:
+            self._target.viewport = self._picture()
+            if not self._layout.full:
+                self._target.clear(0.0, 0.0, 0.0, 1.0)
+        self._canvas.color_attachments[0].use(_EFFECT_SLOT)
+        self._effect_vaos[key].render(moderngl.TRIANGLE_STRIP, vertices=4)
+
+    def _effect_program(self, effect: Effect, vertex: str, fragment: str) -> Any:
+        """The program for an effect. Those with the same code share it."""
+        values = effect._declarations()
+        code = fragment.replace("VALUES\n", values).replace("CODE\n", effect.code + "\n")
+        program = self._effects.get(code)
+        if program is None:
+            try:
+                program = self._ctx.program(vertex_shader=vertex, fragment_shader=code)
+            except moderngl.Error as exc:
+                raise EffectError(_explain(str(exc))) from None
+            self._effects[code] = program
+        return program
+
     def _upload_vertices(self, draw_list: DrawList) -> None:
         """Every polygon vertex of the frame in one write; batch k starts at k * stride."""
         data: Any = draw_list.vertex_data
@@ -740,6 +936,25 @@ class OpenGLBackend:
             self._versions.pop(image_id, None)
             if texture is not None:
                 texture.release()
+
+
+def _set(program: Any, **values: Any) -> None:
+    """Set the values that the program uses. The compiler drops the others."""
+    for name, value in values.items():
+        if name in program:
+            program[name].value = value
+
+
+def _explain(message: str) -> str:
+    """What the driver says about the code of an effect, with line numbers in words."""
+    found = []
+    for line in message.splitlines():
+        # "ERROR: 0:3: ..." on macOS and Windows, "0:3(12): error: ..." or "0(3) : ..." elsewhere
+        match = re.match(r"(?:ERROR: )?0(?::(\d+)(?:\(\d+\))?|\((\d+)\))\s*:\s*(.+)", line.strip())
+        if match:
+            found.append(f"  line {match[1] or match[2]}: {match[3]}")
+    details = "\n".join(found) if found else message.strip()
+    return f"The graphics card does not understand the code of this effect.\n{details}"
 
 
 def _limit(info: Any, name: str) -> int | None:

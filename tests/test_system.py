@@ -375,8 +375,6 @@ def test_transparency_is_kept_when_drawing() -> None:
         canvas.rectangle(60, 50, 50, 40, fill="#00ff0060", corner_radius=9, rotation=20)
         canvas.line(5, 90, 95, 60, thickness=7, color="orange", opacity=0.6)
         canvas.text("Ag", 50, 20, size=30, color="#ffffffc0")
-        with canvas.glow():
-            canvas.circle(70, 70, 20, fill="#303060")
 
     layer = pk.Image.blank(100, 100)
     with layer.draw() as canvas:
@@ -386,6 +384,23 @@ def test_transparency_is_kept_when_drawing() -> None:
     other.on_draw(draw)
     a, b = (run_headless(app, frames=1).pixels for app in (one, other))
     assert max(abs(x - y) for x, y in zip(a, b, strict=True)) <= 4
+
+
+def test_light_on_a_transparent_image_shows(backend: pk.BackendPreference) -> None:
+    def draw(canvas: pk.Canvas) -> None:
+        canvas.circle(40, 40, 25, fill="red")
+        with canvas.glow():
+            canvas.circle(60, 60, 25, fill="#304080")
+
+    layer = pk.Image.blank(100, 100)
+    with layer.draw() as canvas:
+        draw(canvas)
+    app = make_app(background="black")
+    app.add(pk.Sprite(layer, 50, 50))
+    result = run_headless(app, frames=1, backend=backend)
+    wanted = {(30, 30): "red", (50, 50): "#ff4080", (75, 60): "#304080", (90, 10): "black"}
+    for (x, y), color in wanted.items():
+        assert result.pixel(x, y) == pk.Color.parse(color)
 
 
 def test_drawing_on_a_region_stays_in_it() -> None:

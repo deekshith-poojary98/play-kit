@@ -76,6 +76,25 @@ python examples/13_buttons_and_clicks.py
 python examples/14_shapes_and_clipping.py
 python examples/15_typing_and_events.py
 python examples/16_gamepad_and_fullscreen.py
+python examples/17_physics.py
+python examples/18_network.py
+python examples/19_scenes_and_time.py
+python examples/20_tile_map.py
+python examples/21_interface.py
+python examples/22_effects.py
+python examples/23_meteors.py
+```
+
+New to games? The [tutorial](https://deekshith-poojary98.github.io/play-kit/tutorial/) builds a complete
+small one, step by step.
+
+## Level editor
+
+Play-Kit 0.2.0 comes with an editor for levels made of tiles. Paint them, run and jump through them,
+and load them in your game with `pk.load_level("level.json")`:
+
+```
+python -m play_kit.editor level.json
 ```
 
 ## Games
@@ -104,16 +123,18 @@ input, GPU and CPU renderers with automatic selection, headless testing.
 Also works: vsync (`pk.create_app(vsync=False)` to turn it off), HiDPI
 rendering with coordinates that stay in logical pixels, `app.display` (real
 size, pixel scale, refresh rate, vsync), and clear errors for invalid values,
-a second window, and a broken pygame installation.
+a second application, and a broken pygame installation.
 
 Coming in 0.2.0, and already in this repository: straight lines, mouse lock,
 fixed updates at a constant rate, custom fonts, brightness and flash effects, images
 with changing pixels, drawing by a corner or edge, a camera, groups, canvas layers,
 sounds, music, clickable areas, polygons, ellipses, arcs, curves, round corners, clipping,
 overlap checks, the mouse wheel, typed text, input events, gamepads, fullscreen and
-resizable windows, and screenshots.
+resizable windows, screenshots, scenes with their own functions, timers and smooth movement,
+animated sprites, particles, glow, effects in GLSL, drawing into images, tile maps and a level
+editor, physics, networking, buttons and text fields, and several windows.
 
-Not yet: scenes with their own update functions, particles, and drawing into images. See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
+See the [roadmap](https://deekshith-poojary98.github.io/play-kit/DEVELOPMENT_ROADMAP/).
 
 Full documentation: https://deekshith-poojary98.github.io/play-kit/
 
@@ -138,7 +159,13 @@ Raspberry Pi and the browser are out of scope for 0.x. Details, and exactly what
   unattended runs).
 - The CPU renderer draws rotated rectangles and very large circles without
   antialiasing, and snaps ordinary circles to whole pixels (at most 0.5 px).
-- One window per process in 0.x; a second one raises `pk.LifecycleError`.
+- One application per process; a second one raises `pk.LifecycleError`. One application can have
+  several windows, and the CPU draws all but the first.
+- Effects need the GPU renderer. The CPU renderer draws without them, and warns.
+- Physics is written in Python: about 150 bodies can move at once.
+- Network messages are not encrypted. Networking is tested with several programs on one computer, not
+  between computers.
+- Real gamepads, joysticks, and touch screens have not been tested yet.
 - `play_kit.testing` is provisional and may change before 1.0.
 
 ### Troubleshooting: "found upstream pygame instead of pygame-ce"
@@ -158,6 +185,13 @@ programs.
 ## Documentation
 
 - [Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/): install, draw, animate, interact, images, test
+- [Tutorial](https://deekshith-poojary98.github.io/play-kit/tutorial/): your first complete game
+- [Scenes and time](https://deekshith-poojary98.github.io/play-kit/scenes-and-time/): menus, pauses, timers, and smooth movement
+- [Animation, particles, and effects](https://deekshith-poojary98.github.io/play-kit/animation-and-effects/): sparks, light, and shaders
+- [Tile maps and the level editor](https://deekshith-poojary98.github.io/play-kit/tile-maps/)
+- [Physics](https://deekshith-poojary98.github.io/play-kit/physics/)
+- [Buttons, text fields, and windows](https://deekshith-poojary98.github.io/play-kit/interface/)
+- [Playing over a network](https://deekshith-poojary98.github.io/play-kit/networking/)
 - [Images and sprites](https://deekshith-poojary98.github.io/play-kit/images-and-sprites/): load, draw, scale, and unload images
 - [Camera, groups, and layers](https://deekshith-poojary98.github.io/play-kit/camera-and-groups/): worlds larger than the window
 - [Sound and music](https://deekshith-poojary98.github.io/play-kit/sound/): effects, music, and volume

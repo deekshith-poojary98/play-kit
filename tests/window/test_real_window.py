@@ -66,6 +66,7 @@ def window_is_released_afterwards() -> object:
     yield
     ensure_available()  # raises if a test leaked its window
     assert not pygame.display.get_init()
+    assert not pygame.joystick.get_init()  # or the next application misses joysticks
 
 
 # Lifecycle -------------------------------------------------------------------------------

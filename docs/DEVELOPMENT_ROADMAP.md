@@ -36,11 +36,12 @@ Each item ships with tests on both renderers, docs, and an example.
 3. **Lines and polygons**: done for 0.2.0, with ellipses, arcs, curves, and round corners.
 4. **Event callbacks**: done for 0.2.0. `@app.on_key_press`, `@app.on_mouse_press`, etc.,
    alongside the existing polling API.
-5. **Scenes with behaviour**: per-scene `on_update`/`on_draw`, transitions.
+5. **Scenes with behaviour**: done for 0.2.0. Each scene has its own hooks and timers, `fade_to`
+   changes between them, and one can show behind another.
 6. **Window options**: done for 0.2.0. Resizable, fullscreen. (HiDPI with logical pixels and vsync were done in Phase 2.6 and are verified on macOS only.)
 7. **Audio**: done for 0.2.0. Sound effects and music with volume control.
 8. **Screenshots**: done for 0.2.0. `app.screenshot(path)` on both renderers.
-9. **Tutorials**: game-development tutorial (a complete small game).
+9. **Tutorials**: done for 0.2.0. [The tutorial](tutorial.md) builds a complete small game.
 
 ### Phase 4: Benchmarking
 Planned after 0.1.0.
@@ -64,12 +65,23 @@ Comparing Play-Kit with pygame added these:
 - The mouse wheel, typed text, and gamepads
 - Clipping
 - Overlap checks, between two objects and between many
+- Animated sprites, particles, glow, timers, and smooth movement
+- Tile maps, drawing into images, effects in GLSL
+- Pointer shapes, the clipboard, dropped files, asking before closing, touch, unknown controllers,
+  and several windows
+- Buttons, checkboxes, sliders, text fields, and line breaks
+
+The foundation then carried what was out of scope before:
+- A physics engine
+- Networking
+- A level editor
+
+Still to do before the release: a run on real Windows and Linux machines, a real gamepad and touch
+screen, and a game between two computers. See [PLATFORMS.md](PLATFORMS.md).
 
 ## After 0.1 (direction, not commitment)
-- Particles
 - A wgpu (Metal / Vulkan / Direct3D 12) renderer, motivated by macOS OpenGL
   deprecation
 - Performance overlay (`app.diagnostics`)
 
-Explicitly out of scope until the foundation is solid: physics engine,
-networking, tilemaps, editor.
+- Levels with several layers in one file, and freely placed objects in the editor

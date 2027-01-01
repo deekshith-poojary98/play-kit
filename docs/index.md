@@ -217,7 +217,14 @@ pip install play-kit-2d
 ## Read next
 
 - [Getting started](getting-started.md): install, draw, animate, interact, images, test
+- [Tutorial: your first game](tutorial.md): build a complete small game, step by step
+- [Scenes and time](scenes-and-time.md): menus, pauses, timers, and smooth movement
 - [Images and sprites](images-and-sprites.md): load, draw, and move images
+- [Animation, particles, and effects](animation-and-effects.md): sparks, light, and shaders
+- [Tile maps and the level editor](tile-maps.md): levels made of square pictures
+- [Physics](physics.md): things that fall, bounce, and roll
+- [Buttons, text fields, and windows](interface.md): menus, settings, and tools
+- [Playing over a network](networking.md): several computers, one game
 - [Camera, groups, and layers](camera-and-groups.md): worlds larger than the window
 - [Sound and music](sound.md): effects, music, and volume
 - [Text](text.md): labels, scores, and HUD text

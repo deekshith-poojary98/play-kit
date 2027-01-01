@@ -35,10 +35,12 @@ work as they do for shapes. Changing `text` or `size` changes `width` and
 `height`. If a label is pinned by `left` or `top`, set that edge again after the
 change.
 
-The constructor is `pk.Text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", rotation=0, opacity=1, visible=True, layer=0)`.
+The constructor is `pk.Text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", wrap=None, rotation=0, opacity=1, visible=True, layer=0, glow=False)`.
 
 `align` is `"left"`, `"center"`, or `"right"`. It matters when the string has
-more than one line. Use `"\n"` for a line break.
+more than one line. Use `"\n"` for a line break. With `wrap=300`, a text breaks into lines by
+itself, between words, so that it is never wider than 300 pixels. `None` turns that off. It needs
+Play-Kit 0.2.0.
 
 `canvas.text(...)` takes the same options and draws for the current frame only. It
 also takes `anchor`, which says what point `x` and `y` are:

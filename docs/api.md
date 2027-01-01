@@ -22,19 +22,28 @@ Returns an `Application`. `background` is any [color](#colors). `backend` is
 | `app.add(obj)` | Keep a visual on screen and return it |
 | `app.remove(obj)` | Stop drawing a visual |
 | `app.camera` | Which part of the world is on screen. See [Camera](#camera-and-groups) |
-| `app.music` | The [music](#sound-and-music) player |
+| `app.music` | The [music](#sound-and-music) player, a `pk.Music` |
 | `app.sound_volume` | How loud all sounds are, from 0 to 1 |
 | `app.scene` | The current `Scene`. Assign a new scene to switch |
 | `app.width`, `app.height` | Canvas size in logical pixels. It follows the window with `scaling=False` |
 | `app.fullscreen` | Whether the program fills the display. Set it at any time |
 | `app.minimize()`, `app.maximize()` | Like the buttons of the window |
 | `app.icon` | The picture for the program: an image or a path |
+| `app.effect` | An [effect](#effects) for the whole picture, or `None` |
+| `app.fade_to(scene, seconds=0.6, *, color="black")` | Switch to another scene through a color |
+| `app.after`, `app.every`, `app.glide` | See [Scenes and time](#scenes-and-time) |
+| `app.focus` | The [control](#controls) that gets the keys, or `None` |
+| `app.clipboard` | The text that was copied last. Assign a string to copy it |
+| `app.open_window(width=400, height=300, title="Play-Kit", *, background="#111318", resizable=False, scaling=True)` | One more window. See [Windows](#windows) |
+| `app.windows` | The open ones |
 | `app.screenshot(path)` | Save the picture of this frame as `.png`, `.jpg`, or `.bmp` |
-| `app.keyboard`, `app.mouse` | Current input |
+| `app.keyboard`, `app.mouse` | Current [input](#input): a `pk.Keyboard` and a `pk.Mouse` |
 | `app.gamepad`, `app.gamepads` | The first gamepad, and all of them. See [Gamepads](#gamepads) |
+| `app.joysticks` | Controllers whose layout is unknown |
+| `app.touches` | The fingers on a touch screen |
 | `app.fixed_progress` | How far time has moved from the last fixed update toward the next, from 0 to 1 |
-| `app.backend` | Which renderer is drawing, and why |
-| `app.display` | Actual size, pixel scale, vsync, and refresh rate after start |
+| `app.backend` | Which renderer is drawing, and why: a `pk.BackendInfo` with `kind`, `name`, `device`, `hardware_accelerated`, `requested`, and `reason` |
+| `app.display` | Actual size, pixel scale, vsync, and refresh rate after start, as a `pk.DisplayInfo` |
 
 Hooks are decorators. The callback argument is optional:
 
@@ -49,11 +58,16 @@ Hooks are decorators. The callback argument is optional:
 | `@app.on_mouse_press`, `@app.on_mouse_release` | For every mouse button. Receives a `MouseEvent` |
 | `@app.on_mouse_move`, `@app.on_mouse_wheel` | For every movement, and every turn of the wheel. Receives a `MouseEvent` |
 | `@app.on_gamepad_press`, `@app.on_gamepad_release` | For every gamepad button. Receives a `GamepadEvent` |
+| `@app.on_joystick_press`, `@app.on_joystick_release` | For every button of a joystick. Receives a `JoystickEvent` |
+| `@app.on_touch_press`, `@app.on_touch_move`, `@app.on_touch_release` | For every finger. Receives a `Touch` |
+| `@app.on_file_drop` | For every file dragged onto the window. Receives its `pathlib.Path` |
+| `@app.on_close` | When the player closes the window. `return False` keeps it open |
 | `@app.on_resize` | After `app.width` or `app.height` changed |
 | `@app.on_stop` | Once, during shutdown |
 
 A `MouseEvent` has `x`, `y`, `button`, `dx`, `dy`, `wheel`, and `wheel_x`. A `GamepadEvent` has
-`gamepad` and `button`. Input functions run before the updates of the frame, in the order in
+`gamepad` and `button`, a `JoystickEvent` has `joystick` and `button`, and a `Touch` has `finger`,
+`x`, `y`, `dx`, and `dy`. Input functions run before the updates of the frame, in the order in
 which things happened.
 
 `Frame` has `dt` (seconds since the previous frame), `time` (seconds since
@@ -63,7 +77,35 @@ One frame may run the fixed updates several times, or not at all. A key press, a
 button press, or a mouse movement reaches exactly one of them. Below ten frames a
 second, fixed updates run slower than real time.
 
-One window per process. Starting a second window raises `pk.LifecycleError`.
+One application per process. Starting a second one raises `pk.LifecycleError`.
+
+## Scenes and time
+
+`pk.Scene(*objects, behind=None)`
+
+A scene has `add`, `remove`, `clear`, `len`, `in`, and looping. `behind` is another scene that shows
+under it, but stands still. It has its own hooks: `on_update`, `on_fixed_update`, `on_draw`, all input
+hooks from above, and `on_enter` and `on_leave`, for when it comes on screen and goes. They run after
+those of the app, and only while `app.scene` is this scene.
+
+These work on the app and on every scene. Those of a scene stand still while it is not on screen:
+
+| Call | Meaning |
+|---|---|
+| `after(seconds, function)` | Run a function once. Returns a `pk.Timer` |
+| `every(seconds, function)` | Run it again and again. Returns a `pk.Timer` |
+| `glide(obj, seconds, *, ease="smooth", delay=0, repeat=False, back=False, then=None, **targets)` | Change attributes little by little. Returns a `pk.Glide` |
+
+A `Timer` has `cancel()`, `active`, and `remaining`. A `Glide` has `cancel()`, `finish()`, and
+`active`. `ease` is `"smooth"`, `"steady"`, `"speed_up"`, `"slow_down"`, `"overshoot"`, `"bounce"`, or
+a function. Details are in [Scenes and time](scenes-and-time.md).
+
+## Windows
+
+`app.open_window` returns a `pk.SideWindow`. It has the members and hooks of the application that are
+about one window: `add`, `scene`, `camera`, `mouse`, `keyboard`, `on_update`, `on_draw`, and so on.
+`is_open` tells whether it is there, and `close()` closes it. Sound, music, and gamepads belong to the
+application. See [More windows](interface.md#more-windows).
 
 ## Canvas
 
@@ -85,6 +127,7 @@ and returns the object it drew.
 | `canvas.draw(*objects)` | Draw existing visuals once |
 | `with canvas.layer(layer=None, *, scroll=None):` | Put the drawings in the block between objects, or keep them on screen with `scroll=0` |
 | `with canvas.clip(x, y, width, height):` | Draw only inside a rectangle |
+| `with canvas.glow():` | Add the colors to the picture, like light, instead of covering it |
 
 `x, y` is the center. Coordinates are pixels from the top-left, and `y` grows downward.
 With `anchor`, it is another point of the drawing: `"top_left"`, `"top"`, `"top_right"`,
@@ -107,6 +150,11 @@ With `anchor`, it is another point of the drawing: `"top_left"`, `"top"`, `"top_
 `pk.Line(x1, y1, x2, y2, *, thickness=2, color="white", rotation=0, opacity=1, visible=True, layer=0)`
 
 `pk.Sprite(image, x=0, y=0, *, width=None, height=None, scale=None, tint="white", brightness=1, flash=0, flash_color="white", flip_x=False, flip_y=False, smooth=True, rotation=0, opacity=1, visible=True, layer=0)`
+
+All of these, text, particles, and tile maps also take `glow=False`. With `True`, the color is added to
+what is behind, like light. `pk.Sprite` also takes `effect=None`, an [effect](#effects).
+`pk.Shape` is the base of circles, rectangles, ellipses, and polygons, and `pk.Visual` the base of
+everything that can be added to a scene.
 
 Every visual has `x`, `y`, `position`, `move(dx, dy)`, `rotation` (degrees,
 clockwise), `opacity`, `visible`, `layer`, and edges `left`, `right`, `top`,
@@ -153,9 +201,9 @@ relative to it. `scroll` is how much the camera matters: 0 stays on screen.
 
 ## Text
 
-`pk.Text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", rotation=0, opacity=1, visible=True, layer=0)`
+`pk.Text(text, x=0, y=0, *, size=24, font=None, color="white", align="center", wrap=None, rotation=0, opacity=1, visible=True, layer=0, glow=False)`
 
-`text` and `font` can be changed later. `size` is the font size in pixels. `align` is
+`wrap` is the largest width, in pixels: longer lines break between words. `text` and `font` can be changed later. `size` is the font size in pixels. `align` is
 `"left"`, `"center"`, or `"right"`. Details are in [Text](text.md).
 
 | Call | Meaning |
@@ -172,14 +220,101 @@ relative to it. `scroll` is how much the camera matters: 0 stays on screen.
 |---|---|
 | `pk.load_image(path, *, cache=True)` | Load a file. The same live file returns the same `Image` |
 | `pk.Image.from_bytes(pixels, width, height, *, premultiplied=False)` | Image from RGBA bytes. The input is copied |
+| `pk.Image.blank(width, height, color=None)` | An empty image to draw on. Without a color it is transparent |
+| `with image.draw() as canvas:` | Draw into it, with everything a canvas can do |
 | `image.width`, `image.height`, `image.size` | Pixel size |
+| `image.grid(columns, rows)` | Cut a sheet into a list of images, row by row |
 | `image.region(x, y, width, height)` | Shared view of a rectangle |
 | `image.update(pixels, *, premultiplied=False)` | Replace the pixels. Images shared by `load_image` refuse it |
 | `image.save(path)` | Write a `.png`, `.jpg`, or `.bmp` file |
 | `image.unload()` | Drop renderer copies. The image stays usable |
 
-`pk.Image()` raises `TypeError`. Create images with `load_image` or
+`pk.Image()` raises `TypeError`. Create images with `load_image`, `Image.blank`, or
 `Image.from_bytes`.
+
+### Animations
+
+`pk.Animation(images, *, fps=12, repeat=True)` has `images`, `fps`, `repeat`, `seconds`, and
+`image_at(seconds)`. Sprites play it:
+
+| Member of `pk.Sprite` | Meaning |
+|---|---|
+| `play(animation, *, then=None, restart=False)` | Show its pictures. `then` is the animation that follows |
+| `animation`, `finished` | What is playing, and whether it has reached its end |
+
+### Particles
+
+`pk.Particles(x, y, *, rate=0, lifetime=(0.4, 0.8), speed=(40, 160), direction=0, spread=360, gravity=0, size=(6, 0), colors=("white",), image=None, spin=0, fade=True, most=1000, seed=None, opacity=1, visible=True, layer=0, glow=False)`
+
+`burst(count)` lets many go at once, `clear()` removes all, and `count` is how many there are. The
+options are explained in [Animation, particles, and effects](animation-and-effects.md#particles). With
+a `seed`, they fly the same way every time.
+
+### Effects
+
+`pk.Effect(code, **values)`
+
+GLSL with the function `vec4 effect(vec2 at)`, for `app.effect` or `sprite.effect`. The values are
+attributes that can change at any time. Only the GPU renderer runs it. See
+[Effects for the graphics card](animation-and-effects.md#effects-for-the-graphics-card).
+
+## Tile maps
+
+`pk.TileMap(rows, tiles, *, tile_size=32, solid=(), platforms=(), x=None, y=None, smooth=True, rotation=0, opacity=1, visible=True, layer=0, glow=False)`
+
+| Member | Meaning |
+|---|---|
+| `level[column, row]` | The key of one tile. Can be assigned |
+| `columns`, `rows`, `tile_size`, `tiles` | Size, and what every key looks like |
+| `find(key)` | The centers of all tiles with this key |
+| `move_object(obj, dx, dy)` | Move an object, but not into solid tiles. Returns a `pk.Blocked` with `left`, `right`, `top`, and `bottom` |
+| `place_at(x, y)`, `center_of(column, row)` | Convert between places and tiles |
+| `is_solid(column, row)`, `set_tile(key, look)`, `lines()` | Ask, change a look, and get the text back |
+
+`pk.load_level(path, *, layer=0)` loads a level of the [level editor](tile-maps.md#the-level-editor).
+
+## Physics
+
+`pk.Physics(gravity=900)`
+
+| Member | Meaning |
+|---|---|
+| `add(obj, *, fixed=False, solid=True, turns=True, bounce=0, friction=0.5, density=1, gravity=1)` | Let an object take part. Returns its `pk.Body` |
+| `step(dt)` | Move time forward. Call it in `on_fixed_update` |
+| `physics[obj]`, `remove(*objects)`, `clear()` | Find a body, and take objects out |
+| `gravity` | `(x, y)`. A number is straight down |
+| `pin`, `rope`, `rod`, `spring` | Connect two objects. Each returns a `pk.Joint` with `ends`, `removed`, and `remove()` |
+| `ignore(first, second)` | Let two objects pass through each other |
+| `@physics.on_hit` | When two start to touch. Receives a `pk.Hit` with `first`, `second`, `x`, `y`, `speed`, and `other(obj)` |
+| `look(x1, y1, x2, y2, *, ignore=())` | The first thing on a line: `(object, x, y)`, or `None` |
+
+A `Body` has all options of `add` as attributes, and `vx`, `vy`, `velocity`, `speed`, `spin`, `mass`,
+`push(dx, dy, *, at=None)`, `touching`, `on_ground`, `sleeping`, and `wake()`. Details are in
+[Physics](physics.md).
+
+## Controls
+
+| Class | Value and hooks |
+|---|---|
+| `pk.Button(text, x, y, width=180, height=48, *, color, text_color, size=20, font, corner_radius=8, enabled=True, ...)` | `on_click` |
+| `pk.Checkbox(text, x, y, *, checked=False, ...)` | `checked`, `on_change` |
+| `pk.Slider(x, y, low=0, high=1, *, value=None, step=None, width=220, height=28, ...)` | `value`, `on_change` |
+| `pk.TextField(x, y, width=260, height=42, *, text="", hint="", most=200, ...)` | `text`, `selected`, `on_change`, `on_submit` |
+
+All have `enabled`, `hovered`, `focused`, and the members of every visual. See
+[Buttons, text fields, and windows](interface.md).
+
+## Networking
+
+| Call | Meaning |
+|---|---|
+| `pk.Host(game, *, port=50500, most=16, only_here=False, findable=True)` | Let others join. Has `update()`, `send(message, *, fast=False, but=None)`, `players`, `address`, `port`, `close()`, and the hooks `on_join`, `on_leave`, and `on_message` |
+| `pk.Connection(game, address, *, port=50500, name="")` | Join. Has `update()`, `send(message, *, fast=False)`, `connected`, `state`, `reason`, `delay`, `close()`, and the hooks `on_open`, `on_message`, and `on_lost` |
+| `pk.GameSearch(game)` | Find hosts on the local network. Has `update()`, `found`, and `close()` |
+
+`found` is a list of `pk.FoundGame`, with `address`, `port`, `players`, and `most`. Messages are
+numbers, text, lists, dictionaries, `True`, `False`, and `None`, up to 1 MB. They are not encrypted.
+Details are in [Playing over a network](networking.md).
 
 ## Sound and music
 
@@ -225,12 +360,14 @@ Mouse buttons are `"left"`, `"middle"`, and `"right"`.
 | `app.mouse.locked` | `True` hides the pointer and holds it in the window. `x` and `y` stand still, and `dx` and `dy` have no limit |
 | `app.mouse.visible` | `False` hides the pointer but lets it move freely |
 
-Both can be set before the app starts, and at any time while it runs.
+| `app.mouse.pointer` | The shape of the pointer: a [name](input-and-window.md#the-pointer), an image, or a `pk.Pointer(image, x, y)` |
+
+They can be set before the app starts, and at any time while it runs.
 
 ### Gamepads
 
 `app.gamepad` is the gamepad that was connected first. Without one, nothing is pressed.
-`app.gamepads` is a tuple of all of them.
+`app.gamepads` is a tuple of all of them. Each is a `pk.Gamepad`.
 
 | Member | Meaning |
 |---|---|
@@ -239,6 +376,12 @@ Both can be set before the app starts, and at any time while it runs.
 | `left_trigger`, `right_trigger` | From 0 to 1 |
 | `rumble(strength=1, seconds=0.3)` | Shake it, if it can |
 | `name`, `connected` | What it is, and whether it is there |
+
+### Joysticks
+
+`app.joysticks` has a `pk.Joystick` for every controller whose layout is unknown. It has `name`,
+`connected`, `axes` (from -1 to 1), `hats`, `button_count`, and `is_down`, `was_pressed`, and
+`was_released` with the number of a button.
 
 ### Clickable areas
 
@@ -254,6 +397,7 @@ screen.
 | `was_pressed(button="left")` | The button went down on the area in this frame |
 | `is_down(button="left")` | A button that went down on the area is still held, wherever the pointer is |
 | `was_clicked(button="left")` | In this frame the button came up on the area where it went down |
+| `@area.on_click` | Runs for every click with the left button |
 
 A click counts where the area was in the last picture, which is what the player saw. A locked
 mouse points at nothing.
@@ -271,8 +415,11 @@ A color may be a name (`"gold"`, `"light blue"`), a hex string (`"#f80"`,
 
 `pk.PlayKitError` is the base. `ColorError` and `InputError` are also
 `ValueError`. `BackendError` and `LifecycleError` are also `RuntimeError`.
-`ResourceError` is also `OSError`. A missing image file is also a
+`ResourceError` and `NetworkError` are also `OSError`, and `EffectError` is also `ValueError`. A missing image file is also a
 `FileNotFoundError`.
+
+The warnings are `pk.BackendFallbackWarning` (the CPU draws instead of the GPU),
+`pk.EffectsUnavailableWarning` (it draws without effects), and `pk.SoundUnavailableWarning`.
 
 Invalid numbers raise `ValueError` or `TypeError` when they are set, not later
 when the frame is drawn.
@@ -308,4 +455,7 @@ mouse is locked, send `mouse_move_by(dx, dy)` instead of `mouse_move(x, y)`.
 Events for `events`: `key_down`, `key_up`, `type_text`, `compose_text`, `mouse_move`,
 `mouse_move_by`, `mouse_down`, `mouse_up`, `mouse_wheel`, `gamepad_connect`,
 `gamepad_disconnect`, `gamepad_down`, `gamepad_up`, `gamepad_stick` (a list of events),
-`gamepad_trigger`, and `resize_window`.
+`gamepad_trigger`, `joystick_connect`, `joystick_disconnect`, `joystick_down`, `joystick_up`,
+`joystick_axis`, `joystick_hat`, `touch_down`, `touch_move`, `touch_up`, `drop_file`, `close_window`, and
+`resize_window`. `in_window(window, event)` sends an event to a window from `app.open_window`, and
+`result.windows` has their pictures.

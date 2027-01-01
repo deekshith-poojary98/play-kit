@@ -114,12 +114,13 @@ Moving an object so far that its position would overflow also raises.
 display's density; `app.display.pixel_scale` says how many physical pixels one
 logical pixel covers. Renderers draw at physical resolution so edges stay sharp.
 
-**One window per process (0.x).** Starting a second window raises `LifecycleError`.
-Use `app.scene = ...` to switch between scenes in one window.
+**One application per process.** Starting a second one raises `LifecycleError`. Use
+`app.scene = ...` to switch between scenes, and `app.open_window()` for one more window.
 
 Exceptions: `pk.PlayKitError` is the base of `ColorError` (also a `ValueError`),
 `InputError` (also `ValueError`), `BackendError` and `LifecycleError` (also
-`RuntimeError`), and `ResourceError` (also `OSError`). A missing image file is
+`RuntimeError`), `EffectError` (also `ValueError`), and `ResourceError` and `NetworkError` (also
+`OSError`). A missing image file is
 also a `FileNotFoundError`. Invalid sizes raise `ValueError`, wrong types
 `TypeError`. `pk.BackendFallbackWarning` reports a GPU-to-CPU fallback.
 
@@ -227,8 +228,8 @@ print(round(ball.x), result.pixel(190, 300))
   layers, groups, scrolling, and the camera need no second set of rules.
 - **`app.mouse` keeps reporting everything.** An area never takes a press away from it, so
   adding a button cannot change code that is elsewhere.
-- **No `Button`.** How a button looks is up to the program. A rectangle, a text, and an area
-  in a group make one in a few lines.
+- **A `ClickArea` is not a button.** How a button looks is up to the program. `pk.Button` came
+  later, for programs that do not care.
 - **`draw=False` skips `on_draw` functions** instead of ignoring what they draw. That is where
   the time goes. Rules that must run in tests belong in the update functions anyway.
 
@@ -258,7 +259,8 @@ print(round(ball.x), result.pixel(190, 300))
 - **Every press has a release,** also when the window loses the focus.
 - **Text is separate from keys.** The key `"a"` writes another letter on another keyboard. Play-Kit
   repeats held keys itself for `was_typed`, so that this works the same everywhere and in tests.
-- **No text field.** As with buttons, how it looks is up to the program.
+- **These are the parts of a text field,** for programs that want their own. `pk.TextField` came
+  later, and is made from them.
 - **`app.gamepad` is never None.** Without a gamepad nothing is pressed, and a program for one
   player needs no special case.
 
@@ -270,6 +272,83 @@ print(round(ball.x), result.pixel(190, 300))
 - **`app.fullscreen` follows the player,** who may leave it with a button of the system.
 - **Screenshots wait for the end of the frame,** because there is no finished picture before. A
   wrong file name still fails at once. They leave out the black bars.
+
+## Scenes, timers, and movement: decisions
+
+- **A scene has the same hooks as the application,** instead of a class to inherit from. Nobody has
+  to learn a second way. What belongs to the whole program stays with the application.
+- **The hooks of the application run first,** and always. They see an input before a scene can change
+  to another one because of it.
+- **Time belongs to the scene.** Its timers, glides, animations, and particles stand still together
+  while it is not on screen, so a pause menu needs no code for that.
+- **`behind` shows a scene but does not run it.** Otherwise every game would have to ask whether it is
+  paused.
+- **`glide` names the attributes as keywords:** `glide(door, 1, y=100)`. A new one replaces an old one
+  for the same attribute, because two that pull in different directions are never what was meant.
+- **`then` is a function, not a list of steps.** Plans with many steps are easier to read as functions
+  that call each other.
+
+## Animation, particles, and glow: decisions
+
+- **An `Animation` is shared, like an `Image`.** Where a sprite is in it belongs to the sprite.
+- **`play` may be called in every update.** "Show the walk while walking" then needs no memory of what
+  played before.
+- **`Particles` is one object** with many dots, not a dot with many objects. It can't be clicked or
+  hit, because hundreds of things that collide are a job for real objects.
+- **Glow is a property and not a blend mode.** Adding light is the one that games need. Names from
+  graphics cards stay out of the API.
+- **Drawing into an image is a `with` block,** so that the picture goes to the graphics card once, at
+  the end.
+
+## Tile maps and levels: decisions
+
+- **A level is text.** It can be read in the source code, in a diff, and by someone who never saw
+  Play-Kit. Keys other than letters are possible for programs that make levels.
+- **Marks are tiles without a picture.** So the place of the player is in the level, and not in the
+  code.
+- **`move_object` is not physics.** Platform games want exact control. It moves one axis after the
+  other, and says what was in the way.
+- **The editor is a Play-Kit program,** and its files are JSON that one can also write by hand. What is
+  missing in the editor is probably missing in the framework.
+
+## Physics: decisions
+
+- **Nothing moves by itself.** `physics.step` is a line in the program, so pausing it, slowing it down,
+  and testing it need no new API.
+- **A `Body` is separate from the object.** Most objects never need one. `physics[obj]` finds it.
+- **The shape is the shape that you see.** There is no second one to keep up to date.
+- **Written in Python, without a new dependency.** That limits it to about 150 moving bodies. Larger
+  worlds need an engine in another language.
+
+## Networking: decisions
+
+- **One host and many players.** It is the design that beginners can reason about, and it has one place
+  that decides.
+- **Messages are data.** JSON can't contain code, which would be dangerous to accept from strangers.
+  Everything that arrives is checked for its size and form.
+- **No threads in user code.** Functions run only inside `update()`, so they can use objects freely.
+- **`fast=True` instead of TCP and UDP.** The question for the program is whether a late message is still
+  worth something.
+- **Not encrypted.** That needs keys or accounts, which a library can't decide on. The guides say so.
+
+## Controls and windows: decisions
+
+- **Controls are objects.** They live in scenes and groups, follow the camera, and are tested like
+  everything else. There is no separate layout system: positions are numbers, as everywhere.
+- **`on_change` is for the player.** Setting a value in the program does not call it, so two controls can
+  set each other without going around in circles.
+- **The focus swallows keys while writing.** A game can't know that "w" belongs to a name. Gamepads and
+  the mouse still reach it.
+- **A second window is like the application,** with the same hooks and objects. It closes with the
+  program, and uses the CPU renderer (see ADR-006).
+
+## Effects: decisions
+
+- **GLSL, and not a language of our own.** Thousands of examples exist. Play-Kit only adds `picture(at)`,
+  `size`, and `time`, and uses pixels from the top left corner, as everywhere else.
+- **Values are attributes,** so that `glide` can change them.
+- **The CPU renderer leaves them out,** with a warning. Running GLSL in Python would take seconds for
+  each picture.
 
 ## Conventions for future API
 

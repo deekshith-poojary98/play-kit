@@ -14,16 +14,21 @@ from .canvas import Canvas
 from .click import _Pointer
 from .color import Color, ColorLike
 from .display import DisplayInfo
+from .effects import Effect, as_effect
 from .errors import LifecycleError
 from .events import (
     CloseRequested,
     Event,
     FileDropped,
     FocusLost,
+    KeyDown,
+    KeyUp,
     MouseDown,
     MouseMove,
     MouseMoveBy,
     MouseUp,
+    TextComposing,
+    TextTyped,
     TouchDown,
     TouchMove,
     TouchUp,
@@ -32,6 +37,7 @@ from .gamepad import Gamepad, _Gamepads
 from .hooks import Callback, HookName, HookOwner
 from .images import Image, _as_image, _picture_path, _save_picture, _straight
 from .input import Keyboard, Mouse, Pointer, Touch, apply_event, apply_joystick, apply_touch
+from .interface import Control, _ControlArea
 from .joystick import Joystick, JoystickEvent
 from .objects import Visual, _size
 from .platform.audio import SilentOutput
@@ -106,6 +112,8 @@ class Application(HookOwner, Planner):
         self._mouse = Mouse()
         self._gamepads = _Gamepads()
         self._areas = _Pointer()
+        self._focus: Control | None = None
+        self._typing = Keyboard()  # the keys that a control gets instead of the program
         self._touches: dict[int, Touch] = {}
         self._joysticks: dict[int, Joystick] = {}
         self._windows: list[SideWindow] = []
@@ -120,6 +128,7 @@ class Application(HookOwner, Planner):
         self._running = False
         self._stop_requested = False
         self._frame_number = 0
+        self._effect: Effect | None = None
         self._time = 0.0
         self._steps = FixedSteps(self._fixed_rate)
         self._pointer: tuple[bool, bool, str | Pointer] | None = _USUAL_POINTER
@@ -211,6 +220,15 @@ class Application(HookOwner, Planner):
     @background.setter
     def background(self, value: ColorLike) -> None:
         self._background = Color.parse(value)
+
+    @property
+    def effect(self) -> Effect | None:
+        """An `Effect` that the whole picture goes through at the end, or None."""
+        return self._effect
+
+    @effect.setter
+    def effect(self, value: Effect | None) -> None:
+        self._effect = as_effect(value)
 
     @property
     def fps(self) -> float | None:
@@ -349,6 +367,34 @@ class Application(HookOwner, Planner):
         far between where they were before the last fixed update and where they are now.
         """
         return self._steps.progress
+
+    @property
+    def focus(self) -> Control | None:
+        """The button, slider, or text field that gets the keys, or None.
+
+        Assign one to give it the keys. It loses them when it leaves the screen.
+        """
+        return self._focus
+
+    @focus.setter
+    def focus(self, value: Control | None) -> None:
+        if value is not None and not isinstance(value, Control):
+            raise TypeError(f"app.focus must be a control such as pk.TextField, got {value!r}.")
+        before = self._focus
+        if value is before:
+            return
+        self._focus = value
+        self._typing._release_all()
+        if before is not None:
+            before._lose_focus()
+        if value is not None:
+            value._gain_focus()
+            if value._takes_text:  # the program does not see what is typed there
+                for key in sorted(self._keyboard._down):
+                    for name, argument in apply_event(
+                        self._keyboard, self._mouse, self._gamepads, KeyUp(key)
+                    ):
+                        self._call(name, argument)
 
     @property
     def joysticks(self) -> tuple[Joystick, ...]:
@@ -595,6 +641,8 @@ class Application(HookOwner, Planner):
             state._release_all()
             state._begin_frame()
             state._end_step()
+        self.focus = None
+        self._typing = Keyboard()
         self._areas.forget()
         self._touches.clear()
         self._forget_controllers()
@@ -654,6 +702,7 @@ class Application(HookOwner, Planner):
                 asked = True
                 self._close_requested()
         self._keyboard._advance(dt)
+        self._advance_focus(dt)
         if self._stop_requested:
             return
         self._areas.point(self._mouse)
@@ -694,10 +743,17 @@ class Application(HookOwner, Planner):
             if self._screenshots:
                 self._save_screenshots()
         self._areas.see(self._draw_list)
+        focus = self._focus
+        if focus is not None and not (focus._enabled and focus._area in self._areas.shown()):
+            self.focus = None
         self._window.present()
 
     def _handle(self, event: Event) -> None:
         """Take in one input event, and call the functions that wait for it."""
+        if isinstance(event, (KeyDown, KeyUp, TextTyped, TextComposing)) and self._focus_takes(
+            event
+        ):
+            return
         layout = self._layout
         if isinstance(event, MouseMove):
             event = MouseMove(*layout.to_canvas(event.x, event.y))
@@ -717,8 +773,15 @@ class Application(HookOwner, Planner):
             self._call(name, argument)
         happened = apply_event(self._keyboard, self._mouse, self._gamepads, event)
         if isinstance(event, (MouseDown, MouseUp, FocusLost)):
-            self._areas.handle(event, self._mouse)
+            clicked = self._areas.handle(event, self._mouse)
+            if isinstance(event, MouseDown) and event.button == "left":
+                self._press_control()
+            for area in clicked:
+                area._click()
+        elif isinstance(event, MouseMove):
+            self._drag_controls(first=False)
         if isinstance(event, FocusLost):
+            self._typing._release_all()
             for touch in list(self._touches.values()):
                 happened += apply_touch(self._touches, TouchUp(touch.finger, touch.x, touch.y))
             for joystick in self._joysticks.values():
@@ -730,6 +793,88 @@ class Application(HookOwner, Planner):
             if name.startswith("mouse") and (self._hooks[name] or self._scene._hooks[name]):
                 self._areas.point(self._mouse)  # so that area.hovered is right in them
             self._call(name, argument)
+
+    def _press_control(self) -> None:
+        """A click gives the focus to a text field, and takes it from everything else."""
+        held = [area.control for area, _, _ in self._areas.held(self._mouse)
+                if isinstance(area, _ControlArea)]  # fmt: skip
+        wanted = held[0] if held and held[0]._takes_text and held[0]._enabled else None
+        self.focus = wanted
+        self._drag_controls(first=True)
+
+    def _drag_controls(self, *, first: bool) -> None:
+        shift = self._keyboard.is_down("shift") or self._typing.is_down("shift")
+        for area, x, y in self._areas.held(self._mouse):
+            if isinstance(area, _ControlArea) and area.control._enabled:
+                area.control._drag(x, y, first=first, extend=first and shift)
+
+    def _focus_takes(self, event: KeyDown | KeyUp | TextTyped | TextComposing) -> bool:
+        """Give an event to the control with the focus. False if it is for the program."""
+        focus, typing = self._focus, self._typing
+        if isinstance(event, KeyUp):
+            if event.key not in typing._down:
+                return False
+            typing._release(event.key)
+            return True
+        if isinstance(event, KeyDown):
+            if event.key in typing._down:
+                return True
+            if event.key == "tab" and not (focus is not None and focus._busy):
+                self._focus_next(backwards=self._holds("shift"))
+                if focus is None:  # the program may use this key, too
+                    return False
+                typing._press(event.key)
+                return True
+            if focus is None:
+                return False
+            typing._press(event.key)
+            if event.key == "escape" and not focus._busy:
+                self.focus = None
+                return True
+            if self._key_for(focus, event.key) or focus._takes_text:
+                return True
+            typing._release(event.key)
+            return False
+        if focus is None or not focus._takes_text:
+            return False
+        if isinstance(event, TextTyped):
+            focus._write(event.text)
+        else:
+            focus._compose(event.text)
+        return True
+
+    def _holds(self, key: str) -> bool:
+        return self._typing.is_down(key) or self._keyboard.is_down(key)
+
+    def _key_for(self, focus: Control, key: str) -> bool:
+        command = self._holds("ctrl") or self._holds("meta")
+        return focus._key(self, key, shift=self._holds("shift"), command=command)
+
+    def _focus_next(self, *, backwards: bool) -> None:
+        """Go to the next control on screen, in the order in which they were drawn."""
+        controls = [
+            area.control for area in self._areas.shown()
+            if isinstance(area, _ControlArea) and area.control._enabled
+        ]  # fmt: skip
+        if not controls:
+            return
+        if self._focus in controls:
+            at = controls.index(self._focus) + (-1 if backwards else 1)
+        else:
+            at = -1 if backwards else 0
+        self.focus = controls[at % len(controls)]
+
+    def _advance_focus(self, dt: float) -> None:
+        """Let the caret blink, and repeat a key that is held."""
+        typing, focus = self._typing, self._focus
+        typing._typed_keys.clear()
+        typing._advance(dt)
+        if focus is None:
+            return
+        focus._pass_time(dt)
+        for key in list(typing._typed_keys):
+            if key not in ("enter", "space", "escape", "tab") and self._focus is focus:
+                self._key_for(focus, key)
 
     def _close_requested(self) -> None:
         """The player closes the window. Any function that returns False prevents it."""
@@ -814,6 +959,7 @@ class Application(HookOwner, Planner):
         """Start the picture of a frame with the objects of the scene."""
         draw_list = self._draw_list
         draw_list.reset(self._background)
+        draw_list.effect, draw_list.time = self._effect, self._time
         draw_list.pixel_scale = self._display.pixel_scale if self._display is not None else 1.0
         self._camera._apply(draw_list)
         for level, scene in enumerate(self._scene._stack()):
@@ -853,13 +999,17 @@ class Application(HookOwner, Planner):
         if not self._window.has_pointer and not self._mouse._locked:
             self._pointer = None  # another window may change it now
             return
-        wanted = (self._mouse._locked, self._mouse._visible, self._mouse._pointer)
+        shape = self._mouse._pointer
+        hovered = self._areas._hovered
+        if shape == "arrow" and isinstance(hovered, _ControlArea) and hovered.control._takes_text:
+            shape = "text"
+        wanted = (self._mouse._locked, self._mouse._visible, shape)
         before, self._pointer = self._pointer, wanted
         if before is None or wanted[:2] != before[:2]:
             self._window.set_pointer(locked=wanted[0], visible=wanted[1])
-        shape = wanted[2]
-        if before is not None and shape == before[2]:
+        if before is not None and wanted[2] == before[2]:
             return
+        shape = wanted[2]
         if isinstance(shape, Pointer):
             pixels = _straight(shape.image._region_pixels())
             self._window.set_pointer_picture(pixels, *shape.image.size, shape.x, shape.y)

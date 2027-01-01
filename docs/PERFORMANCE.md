@@ -77,6 +77,8 @@ GPU device reported by the driver: `Apple M4 (OpenGL 4.1)`.
 | GPU: all shapes in one instanced draw call (SDF shader) | (designed in) | 10k shapes render in 1.3 ms |
 | GPU: one draw call reads up to 16 images (0.2.0; 1280x720 at 2x, rendering only) | 1,000 sprites from 8 images 3.4 ms; from 40 images 3.4 ms | 0.8 ms; 1.4 ms (from one image: 0.7 ms before and after). Filling the screen 8 times from 16 images costs 0.13 ms more |
 
+| CPU: images in the channel order that SDL blends fastest, and opaque ones copied (0.2.0) | 300 moving 32 px sprites at 1600x1200: 9.2 ms a frame headless, 9.0 ms in a window | 1.3 ms; 2.6 ms |
+
 Not done, deliberately: native extensions, NumPy, spatial culling, dirty-region
 tracking. None is justified by a measured problem yet.
 
@@ -89,6 +91,11 @@ tracking. None is justified by a measured problem yet.
   re-creating them.
 - Put small pictures on one sheet and use `image.region`, or keep to 16 images or fewer
   that take turns. Bake backgrounds that never change into one image.
+- Use one `pk.Particles` or `pk.TileMap` instead of hundreds of objects that you move yourself.
+- An effect for the whole picture costs as much as the places it reads for each pixel. Keep blurs
+  narrow.
+- About 150 bodies that move at once are a rough limit for `pk.Physics`. Bodies at rest are almost
+  free.
 - Check `app.backend` when performance surprises you; a CPU fallback is the
   usual cause on machines without a working GPU driver.
 

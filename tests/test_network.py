@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import socket
 import struct
@@ -15,7 +16,7 @@ import pytest
 import play_kit as pk
 from play_kit import network
 
-GAME = "test game"
+GAME = f"test game {os.getpid()}"  # two test runs at the same time must not find each other
 
 
 class Table:
@@ -172,7 +173,7 @@ def test_who_can_not_join_is_told_why() -> None:
         table.join("Ben")
         table.until(lambda: ("lost", "Ben", "the game is full") in table.events)
         table.join("Eve", game="chess")
-        table.until(lambda: ("lost", "Eve", "this is another game: test game") in table.events)
+        table.until(lambda: ("lost", "Eve", f"this is another game: {GAME}") in table.events)
         assert len(table.host.players) == 1
     finally:
         table.close()

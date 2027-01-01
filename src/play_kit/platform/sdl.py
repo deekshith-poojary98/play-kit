@@ -218,6 +218,11 @@ class SDLWindow:
         native = getattr(event, "window", None)
         target = self._children.get(getattr(native, "id", -1), self)
         if event.type == pygame.WINDOWENTER or event.type == pygame.WINDOWLEAVE:
+            if native is None:
+                return  # from a window that was closed in the meantime
+            if event.type == pygame.WINDOWENTER:  # only one can have it
+                for window in (self, *self._children.values()):
+                    window.has_pointer = False
             target.has_pointer = event.type == pygame.WINDOWENTER
             return
         translated = _translate(event, locked=target._locked, size=target.size)
