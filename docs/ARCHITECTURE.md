@@ -18,7 +18,7 @@ structure *and* by tests, so it can't erode silently.
 
 ## Layers
 
-```
+```text
  user code ─────────────────────────────────────────────────────────────────
    import play_kit as pk
    pk.create_app · pk.Circle · pk.Rectangle · pk.Scene · canvas · app.keyboard
@@ -70,7 +70,7 @@ structure *and* by tests, so it can't erode silently.
 
 ## Frame lifecycle
 
-```
+```text
 app.start()
   └─ open_window(): choose renderer, open window      (selection.py)
   └─ on_start hooks

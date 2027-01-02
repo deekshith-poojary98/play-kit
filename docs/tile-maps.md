@@ -97,7 +97,7 @@ For pixel art, `smooth=False` keeps the pixels sharp.
 
 Play-Kit comes with an editor. Start it with the name of a level, which may be new:
 
-```
+```bash
 python -m play_kit.editor level.json
 ```
 

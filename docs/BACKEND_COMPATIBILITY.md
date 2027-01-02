@@ -117,7 +117,7 @@ Verified with real windows (`benchmarks/audit_window_checks.py`): with the GPU
 renderer forced to fail, `backend="auto"` closes the OpenGL window, opens a
 software window, emits one `BackendFallbackWarning`, and records:
 
-```
+```text
 cpu renderer (software) on CPU (SDL software surfaces), not hardware accelerated:
 fell back to the CPU renderer because the GPU renderer could not start
 (simulated: no OpenGL 3.3 driver)

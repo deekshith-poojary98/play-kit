@@ -8,7 +8,7 @@ and survive 20 waves. Then play on without end.
 
 From the Play-Kit repository root, with the project virtual environment active:
 
-```
+```bash
 python games/project_bastion/game.py
 ```
 
@@ -86,7 +86,7 @@ styles on every map in a few seconds and shows how far each one gets.
 
 ## Tests
 
-```
+```bash
 python -m pytest games/project_bastion/tests
 ```
 

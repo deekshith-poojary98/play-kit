@@ -12,11 +12,13 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "scripts/docs_shell_colors.py"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "scripts/docs_shell_colors.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

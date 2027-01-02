@@ -66,7 +66,7 @@ Rules:
 The draw list stays the only boundary. It gains a **per-frame resource table**
 and records refer to it by small integer slot:
 
-```
+```text
 DrawList
   records      flat float32, 16 per drawable (unchanged stride)
   resources    list of image data for this frame, slot -> (ResourceId, version, pixels, size)
@@ -92,7 +92,7 @@ direct access to the pixels without a global registry.
 
 ## 4. Creation
 
-```
+```text
 pk.load_image(path) -> Image
   1. resolve path; look up the load cache (section 6); return the live Image if found
   2. read file bytes

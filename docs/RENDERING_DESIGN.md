@@ -155,7 +155,7 @@ check fails for a 3-pixel shift or a subtly wrong color, and a real past bug
 `app.backend` is a `pk.BackendInfo` with `kind`, `name`, `device`,
 `hardware_accelerated`, `requested`, and `reason`, e.g.
 
-```
+```text
 gpu renderer (opengl) on Apple M4 (OpenGL 4.1), hardware accelerated:
 a hardware-accelerated OpenGL 3.3 driver is available
 ```

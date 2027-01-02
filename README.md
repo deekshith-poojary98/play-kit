@@ -60,7 +60,7 @@ app.start()
 
 Play-Kit needs Python 3.10 or newer:
 
-```
+```bash
 pip install play-kit-2d
 ```
 
@@ -69,7 +69,7 @@ The package is `play-kit-2d` on PyPI and is imported as `play_kit`.
 Then read **[Getting started](https://deekshith-poojary98.github.io/play-kit/getting-started/)**. The examples live in
 this repository and can be run from a checkout:
 
-```
+```bash
 python examples/01_drawing.py
 python examples/02_bouncing_ball.py
 python examples/03_keyboard_and_mouse.py
@@ -104,7 +104,7 @@ Play-Kit comes with an editor for levels made of tiles. It starts with a set of 
 at once. It has layers behind and in front of the player, and Play lets you run and jump through the
 level. Your game loads it with `pk.load_level("level.json")`:
 
-```
+```bash
 python -m play_kit.editor level.json
 ```
 
@@ -180,7 +180,7 @@ Upstream `pygame` and `pygame-ce` both install a package named `pygame`, and pip
 lets both be installed, so whichever was installed last wins. Play-Kit needs
 pygame-ce and says so when it finds the wrong one. Repair it with:
 
-```
+```bash
 python -m pip uninstall -y pygame pygame-ce
 python -m pip install pygame-ce
 ```
@@ -219,7 +219,7 @@ programs.
 
 ## Development
 
-```
+```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest                                  # GPU and window tests skip, and are reported, when unavailable

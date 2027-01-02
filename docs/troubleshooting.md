@@ -6,7 +6,7 @@ Upstream `pygame` and `pygame-ce` both install a module named `pygame`. Play-Kit
 needs pygame-ce. If the other package is installed, Play-Kit raises
 `pk.BackendError` with the repair commands:
 
-```
+```bash
 python -m pip uninstall -y pygame pygame-ce
 python -m pip install pygame-ce
 ```

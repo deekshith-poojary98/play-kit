@@ -8,7 +8,7 @@ Fight through three levels under an old graveyard, find the keys, and put out th
 The game needs Play-Kit 0.2.0 or newer (`pip install play-kit-2d`). From the repository root, with
 the virtual environment active:
 
-```
+```bash
 python games/ember_crypt/game.py
 ```
 
@@ -80,7 +80,7 @@ game eight times in about 20 seconds and shows whether each level can still be f
 
 ## Tests
 
-```
+```bash
 python -m pytest games/ember_crypt/tests
 ```
 

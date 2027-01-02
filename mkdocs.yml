@@ -46,6 +46,9 @@ extra_css:
 extra_javascript:
   - javascripts/demo.js
 
+hooks:
+  - scripts/docs_shell_colors.py  # colors for shell commands
+
 markdown_extensions:
   - admonition
   - attr_list

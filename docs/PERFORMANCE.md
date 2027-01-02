@@ -12,7 +12,7 @@ Nothing here is a promise about your machine: every number is from
 
 ## Method
 
-```
+```bash
 python benchmarks/bench_shapes.py            # all renderers, modes and sizes
 python benchmarks/bench_shapes.py --counts 20000 --backends gpu
 ```

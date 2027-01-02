@@ -4,7 +4,7 @@
 
 Play-Kit needs Python 3.10 or newer. Use a virtual environment:
 
-```
+```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install play-kit-2d
@@ -336,7 +336,7 @@ Upstream `pygame` and `pygame-ce` both install a package called `pygame`, and
 pip lets both be installed. Play-Kit needs pygame-ce and, when it finds
 something else, raises a `BackendError` with the commands to fix it:
 
-```
+```bash
 python -m pip uninstall -y pygame pygame-ce
 python -m pip install pygame-ce
 ```

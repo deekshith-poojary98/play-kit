@@ -213,7 +213,7 @@ measurements.
 
 ## 7. How to reproduce
 
-```
+```bash
 python benchmarks/bench_frame_phases.py              # offscreen
 python benchmarks/bench_frame_phases.py --window     # real window, uncapped
 python benchmarks/bench_shapes.py                    # retained vs immediate

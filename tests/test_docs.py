@@ -103,6 +103,22 @@ def test_docs_have_samples() -> None:
     assert len(SAMPLES) >= 5
 
 
+def test_every_code_block_names_its_language() -> None:
+    # A block without a language, or Python marked as text, would be shown without colors.
+    pages = [
+        ROOT / "README.md",
+        *(ROOT / "docs").rglob("*.md"),
+        *(ROOT / "games").glob("*/README.md"),
+    ]
+    for path in pages:
+        text = path.read_text(encoding="utf-8")
+        for number, block in enumerate(re.findall(r"^ *```(.*?)^ *```", text, re.M | re.S), 1):
+            language, _, code = block.partition("\n")
+            assert language.strip(), f"{path.name}: block {number} names no language"
+            is_python = re.search(r"^(import |from \w+ import |def |@app\.|\w+ = pk\.)", code, re.M)
+            assert not (language == "text" and is_python), f"{path.name}: block {number} is Python"
+
+
 def test_public_install_docs_use_pypi() -> None:
     pages = [
         ROOT / "README.md",

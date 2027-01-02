@@ -200,7 +200,7 @@ Simple by default. Powerful when needed.</p>
 Install Play-Kit (Python 3.10 or newer), then read
 [Getting started](getting-started.md):
 
-```
+```bash
 pip install play-kit-2d
 ```
 

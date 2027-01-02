@@ -7,7 +7,7 @@ This page needs Play-Kit 0.2.0.
 `pk.load_sound(path)` loads a short sound, such as a jump or an explosion. `play()` starts
 it, over anything that already plays:
 
-```text
+```py
 jump = pk.load_sound("sounds/jump.wav")
 
 
@@ -67,7 +67,7 @@ changing its playback does nothing. `sound.stop()` stops every playback of one s
 `app.music` plays one long track at a time. It reads the file while it plays, so that a
 whole song does not fill the memory:
 
-```text
+```py
 app.music.play("music/theme.ogg", fade_in=1)
 app.music.volume = 0.4
 ```

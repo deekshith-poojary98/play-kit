@@ -8,7 +8,7 @@ and reach the flag at the end of each level.
 
 From the Play-Kit repository root, with the project virtual environment active:
 
-```
+```bash
 python games/skyline_fox/game.py
 ```
 
@@ -65,7 +65,7 @@ saves the winning moves, which the tests replay.
 
 ## Tests
 
-```
+```bash
 python -m pytest games/skyline_fox/tests
 ```
 

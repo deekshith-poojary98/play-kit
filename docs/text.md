@@ -51,7 +51,7 @@ also takes `anchor`, which says what point `x` and `y` are:
 
 `pk.load_font(path)` loads a TrueType or OpenType file. Give it to any text:
 
-```text
+```py
 title_font = pk.load_font("fonts/Title.ttf")
 title = app.add(pk.Text("Café", 400, 100, size=48, font=title_font))
 ```

@@ -23,7 +23,7 @@ This sketch names the public calls. It is not a runnable program. Runnable
 programs are in the [getting started](getting-started.md) guide and in
 `examples/`.
 
-```text
+```py
 import play_kit as pk
 
 app = pk.create_app(width=800, height=600, title="Play-Kit",

@@ -8,7 +8,7 @@ kills for combo score, collect gems, choose upgrades, and try to beat your best 
 
 From the Play-Kit repository root, with the project virtual environment active:
 
-```
+```bash
 python games/neon_survival/game.py
 ```
 
@@ -108,6 +108,6 @@ Pygame, Turtle, OpenGL, or Play-Kit internals.
 
 ## Tests
 
-```
+```bash
 python -m pytest games/neon_survival/tests -q
 ```
