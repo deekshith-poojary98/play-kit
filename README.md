@@ -10,6 +10,16 @@
 **A friendly Python framework for 2D graphics, animation, and games.**
 Simple by default. Powerful when needed.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/deekshith-poojary98/play-kit/main/games/gameplay.gif" alt="Gameplay from four games made with Play-Kit: a platformer, a first-person shooter, a tower defense game, and an arena shooter" width="640">
+  <br>
+  <em>Four games made with Play-Kit:
+  <a href="https://github.com/deekshith-poojary98/play-kit/tree/main/games/skyline_fox">Skyline Fox</a>,
+  <a href="https://github.com/deekshith-poojary98/play-kit/tree/main/games/ember_crypt">Ember Crypt</a>,
+  <a href="https://github.com/deekshith-poojary98/play-kit/tree/main/games/project_bastion">Project Bastion</a>, and
+  <a href="https://github.com/deekshith-poojary98/play-kit/tree/main/games/neon_survival">Neon Survival</a></em>
+</p>
+
 ```python
 import play_kit as pk
 
